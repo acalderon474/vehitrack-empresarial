@@ -1,6 +1,6 @@
 
-import type { Conductor } from '../models/conductor';
-import type { ConductorDto } from '../dto/conductor.dto';
+import type { Conductor, DatosConductor } from '../models/conductor';
+import type { ConductorDto, RegistroConductorDto } from '../dto/conductor.dto';
 
 /**
  * Convierte los datos JSON de Go
@@ -25,7 +25,55 @@ export function conductorDesdeDto(
         conductor.vencimientoLicencia = dto.vencimiento_licencia;
     }
 
+    if (dto.numero_identificacion !== undefined) {
+        conductor.numeroIdentificacion = dto.numero_identificacion;
+    }
+
+    if (dto.telefono !== undefined) {
+        conductor.telefono = dto.telefono;
+    }
+
+    if (dto.numero_licencia !== undefined) {
+        conductor.numeroLicencia = dto.numero_licencia;
+    }
+
+    if (dto.viatico_diario !== undefined) {
+        conductor.viaticoDiario = dto.viatico_diario;
+    }
+
+    if (dto.licencia_vigente !== undefined) {
+        conductor.licenciaVigente = dto.licencia_vigente;
+    }
+
+    if (dto.usuario_vinculado !== undefined) {
+        conductor.usuarioVinculado = dto.usuario_vinculado;
+    }
+
+    if (dto.fecha_creacion !== undefined) {
+        conductor.fechaCreacion = dto.fecha_creacion;
+    }
+
     return conductor;
+}
+
+/**
+ * Convierte el formulario de registro o edición
+ * al cuerpo que esperan POST y PUT /enterprise/drivers.
+ */
+export function conductorARegistroDto(
+    datos: DatosConductor
+): RegistroConductorDto {
+
+    return {
+        nombre_completo: datos.nombreCompleto.trim(),
+        numero_identificacion: datos.numeroIdentificacion.trim(),
+        telefono: datos.telefono.trim(),
+        numero_licencia: datos.numeroLicencia.trim(),
+        categoria_licencia: datos.categoriaLicencia,
+        vencimiento_licencia: datos.vencimientoLicencia,
+        viatico_diario: datos.viaticoDiario,
+        estado: datos.estado
+    };
 }
 
 /**

@@ -1,5 +1,5 @@
-import type { Vehiculo } from '../models/vehiculo';
-import type { VehiculoDto } from '../dto/vehiculo.dto';
+import type { DatosVehiculo, Vehiculo } from '../models/vehiculo';
+import type { RegistroVehiculoDto, VehiculoDto } from '../dto/vehiculo.dto';
 
 /**
  * Convierte la respuesta JSON de Go
@@ -26,7 +26,54 @@ export function vehiculoDesdeDto(dto: VehiculoDto): Vehiculo {
         vehiculo.costoDespacho = dto.costo_despacho;
     }
 
+    if (dto.marca !== undefined) {
+        vehiculo.marca = dto.marca;
+    }
+
+    if (dto.modelo !== undefined) {
+        vehiculo.modelo = dto.modelo;
+    }
+
+    if (dto.anio_modelo !== undefined) {
+        vehiculo.anioModelo = dto.anio_modelo;
+    }
+
+    if (dto.fecha_creacion !== undefined) {
+        vehiculo.fechaCreacion = dto.fecha_creacion;
+    }
+
     return vehiculo;
+}
+
+/**
+ * Convierte el formulario de registro o edición
+ * al cuerpo que esperan POST y PUT /enterprise/vehicles.
+ * La placa se envía en mayúsculas y sin espacios.
+ */
+export function vehiculoARegistroDto(datos: DatosVehiculo): RegistroVehiculoDto {
+    const dto: RegistroVehiculoDto = {
+        placa: datos.placa.trim().toUpperCase(),
+        tipo: datos.tipo,
+        capacidad_pasajeros: datos.capacidadPasajeros,
+        rendimiento_km_gal: datos.rendimientoKmGal,
+        costo_por_km: datos.costoOperativoPorKm,
+        costo_despacho: datos.costoDespacho,
+        estado: datos.estado,
+    };
+
+    if (datos.marca.trim()) {
+        dto.marca = datos.marca.trim();
+    }
+
+    if (datos.modelo.trim()) {
+        dto.modelo = datos.modelo.trim();
+    }
+
+    if (datos.anioModelo !== null) {
+        dto.anio_modelo = datos.anioModelo;
+    }
+
+    return dto;
 }
 
 /**
