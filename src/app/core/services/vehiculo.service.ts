@@ -11,9 +11,13 @@ import {
 
 import {
     apiConfigurada,
-    extraerDatos,
-    extraerLista
+    extraerDatos
 } from '../utils/respuesta-api';
+
+import {
+    LIMITE_POR_PAGINA,
+    consultarTodasLasPaginas
+} from '../utils/paginacion';
 
 import type {
     DatosVehiculo,
@@ -24,7 +28,7 @@ import type {
 import type { VehiculoDto } from '../dto/vehiculo.dto';
 
 /** Máximo de registros por página que acepta la API v2. */
-export const LIMITE_LISTADO = 100;
+export const LIMITE_LISTADO = LIMITE_POR_PAGINA;
 
 /**
  * VEHITRACK EMPRESARIAL
@@ -44,17 +48,18 @@ export class VehiculoService {
     private readonly datosPrueba = inject(FlotaPruebaStore);
 
     /**
-     * VT-007. Consulta la flota registrada.
-     * GET /enterprise/vehicles?pagina=1&limite=100
+     * VT-007. Consulta toda la flota registrada,
+     * recorriendo todas las páginas que indique el total.
+     * GET /enterprise/vehicles?pagina=N&limite=100
      */
     listar(): Observable<Vehiculo[]> {
 
         const fuente$: Observable<VehiculoDto[]> =
             apiConfigurada()
-                ? this.api.get<unknown>(
-                    `enterprise/vehicles?pagina=1&limite=${LIMITE_LISTADO}`
-                ).pipe(
-                    map(respuesta => extraerLista<VehiculoDto>(respuesta))
+                ? consultarTodasLasPaginas<VehiculoDto>((pagina, limite) =>
+                    this.api.get<unknown>(
+                        `enterprise/vehicles?pagina=${pagina}&limite=${limite}`
+                    )
                 )
                 : defer(() => of(this.datosPrueba.listarVehiculos()));
 

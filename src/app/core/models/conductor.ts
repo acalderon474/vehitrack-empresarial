@@ -39,4 +39,14 @@ export interface DatosConductor {
     vencimientoLicencia: string;
     viaticoDiario: number;
     estado: EstadoConductor;
+
+    /** Usuario de la app al que se vincula el conductor. */
+    tenantUserId?: string;
+}
+
+/** Datos para crear el usuario de la app del conductor. */
+export interface DatosUsuarioApp {
+    email: string;
+    nombreCompleto: string;
+    password: string;
 }

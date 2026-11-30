@@ -64,7 +64,7 @@ export function conductorARegistroDto(
     datos: DatosConductor
 ): RegistroConductorDto {
 
-    return {
+    const dto: RegistroConductorDto = {
         nombre_completo: datos.nombreCompleto.trim(),
         numero_identificacion: datos.numeroIdentificacion.trim(),
         telefono: datos.telefono.trim(),
@@ -74,6 +74,12 @@ export function conductorARegistroDto(
         viatico_diario: datos.viaticoDiario,
         estado: datos.estado
     };
+
+    if (datos.tenantUserId) {
+        dto.tenant_user_id = datos.tenantUserId;
+    }
+
+    return dto;
 }
 
 /**

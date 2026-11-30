@@ -10,7 +10,9 @@ import type {
 import type {
     CambioDisponibilidadDto,
     ConductorDto,
-    RegistroConductorDto
+    NuevoUsuarioAppDto,
+    RegistroConductorDto,
+    UsuarioCreadoDto
 } from '../dto/conductor.dto';
 
 /** Estados que la API v2 permite cambiar manualmente. */
@@ -46,6 +48,9 @@ export class FlotaPruebaStore {
     ];
 
     private secuencia = 200;
+
+    /** Usuarios de la app creados en la simulación: correo → tenant_user_id. */
+    private usuarios = new Map<string, string>();
 
     // ---------- Vehículos ----------
 
@@ -94,10 +99,12 @@ export class FlotaPruebaStore {
     }
 
     registrarConductor(dto: RegistroConductorDto): ConductorDto {
+        const { tenant_user_id, ...datos } = dto;
+
         const nuevo: ConductorDto = {
-            ...dto,
+            ...datos,
             id: `con-${++this.secuencia}`,
-            usuario_vinculado: false,
+            usuario_vinculado: this.usuarioExiste(tenant_user_id),
             fecha_creacion: new Date().toISOString(),
         };
 
@@ -107,8 +114,28 @@ export class FlotaPruebaStore {
 
     actualizarConductor(id: string, dto: RegistroConductorDto): ConductorDto {
         const actual = this.buscarConductor(id);
-        Object.assign(actual, dto);
+        const { tenant_user_id, ...datos } = dto;
+
+        Object.assign(actual, datos);
+
+        if (tenant_user_id) {
+            actual.usuario_vinculado = this.usuarioExiste(tenant_user_id);
+        }
+
         return this.conVigencia(actual);
+    }
+
+    /** Simula POST /auth/users: devuelve el tenant_user_id del usuario creado. */
+    crearUsuarioApp(dto: NuevoUsuarioAppDto): UsuarioCreadoDto {
+        const correo = dto.email.trim().toLowerCase();
+
+        if (this.usuarios.has(correo)) {
+            throw errorHttp(409, 'user already exists');
+        }
+
+        const tenantUserId = `usr-${++this.secuencia}`;
+        this.usuarios.set(correo, tenantUserId);
+        return { tenant_user_id: tenantUserId };
     }
 
     cambiarDisponibilidad(id: string, cambio: CambioDisponibilidadDto): ConductorDto {
@@ -147,6 +174,10 @@ export class FlotaPruebaStore {
         if (repetida) {
             throw errorHttp(409, 'vehicle plate already exists for tenant');
         }
+    }
+
+    private usuarioExiste(tenantUserId?: string): boolean {
+        return !!tenantUserId && [...this.usuarios.values()].includes(tenantUserId);
     }
 
     private conVigencia(c: ConductorDto): ConductorDto {

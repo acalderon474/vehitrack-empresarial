@@ -2,7 +2,6 @@ import { Injectable, inject } from '@angular/core';
 import { Observable, defer, map, of } from 'rxjs';
 
 import { ApiService } from './api.service';
-import { LIMITE_LISTADO } from './vehiculo.service';
 import { FlotaPruebaStore } from '../mocks/flota-prueba.store';
 
 import {
@@ -12,17 +11,25 @@ import {
 
 import {
     apiConfigurada,
-    extraerDatos,
-    extraerLista
+    extraerDatos
 } from '../utils/respuesta-api';
+
+import { consultarTodasLasPaginas } from '../utils/paginacion';
 
 import type {
     Conductor,
     DatosConductor,
+    DatosUsuarioApp,
     EstadoConductor
 } from '../models/conductor';
 
-import type { ConductorDto } from '../dto/conductor.dto';
+import type {
+    ConductorDto,
+    UsuarioCreadoDto
+} from '../dto/conductor.dto';
+
+/** Rol que la API v2 asigna a los usuarios de la app del conductor. */
+export const ROL_CONDUCTOR = 'driver';
 
 /**
  * VEHITRACK EMPRESARIAL
@@ -42,17 +49,18 @@ export class ConductorService {
     private readonly datosPrueba = inject(FlotaPruebaStore);
 
     /**
-     * VT-009. Consulta los conductores registrados.
-     * GET /enterprise/drivers?pagina=1&limite=100
+     * VT-009. Consulta todos los conductores registrados,
+     * recorriendo todas las páginas que indique el total.
+     * GET /enterprise/drivers?pagina=N&limite=100
      */
     listar(): Observable<Conductor[]> {
 
         const fuente$: Observable<ConductorDto[]> =
             apiConfigurada()
-                ? this.api.get<unknown>(
-                    `enterprise/drivers?pagina=1&limite=${LIMITE_LISTADO}`
-                ).pipe(
-                    map(respuesta => extraerLista<ConductorDto>(respuesta))
+                ? consultarTodasLasPaginas<ConductorDto>((pagina, limite) =>
+                    this.api.get<unknown>(
+                        `enterprise/drivers?pagina=${pagina}&limite=${limite}`
+                    )
                 )
                 : defer(() => of(this.datosPrueba.listarConductores()));
 
@@ -113,6 +121,37 @@ export class ConductorService {
                     cuerpo
                 )
                 : defer(() => of(this.datosPrueba.cambiarDisponibilidad(id, cuerpo)))
+        );
+    }
+
+    /**
+     * Crea el usuario de la app del conductor y devuelve su tenant_user_id,
+     * que se envía al registrar o editar el conductor para vincularlos.
+     * POST /auth/users  (role_code: driver)
+     */
+    crearUsuarioApp(datos: DatosUsuarioApp): Observable<string> {
+
+        const cuerpo = {
+            email: datos.email.trim().toLowerCase(),
+            full_name: datos.nombreCompleto.trim(),
+            password: datos.password,
+            role_code: ROL_CONDUCTOR,
+        };
+
+        const fuente$: Observable<unknown> = apiConfigurada()
+            ? this.api.post<unknown>('auth/users', cuerpo)
+            : defer(() => of(this.datosPrueba.crearUsuarioApp(cuerpo)));
+
+        return fuente$.pipe(
+            map(respuesta => {
+                const id = extraerDatos<UsuarioCreadoDto>(respuesta)?.tenant_user_id;
+
+                if (!id) {
+                    throw new Error('La API no devolvió el identificador del usuario creado.');
+                }
+
+                return id;
+            })
         );
     }
 

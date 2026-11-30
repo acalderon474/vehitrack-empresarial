@@ -37,6 +37,22 @@ export interface RegistroConductorDto {
     vencimiento_licencia: string;
     viatico_diario: number;
     estado: EstadoConductor;
+
+    /** Vincula el conductor con su usuario de la app. */
+    tenant_user_id?: string;
+}
+
+/** Cuerpo de POST /auth/users para el usuario de la app del conductor. */
+export interface NuevoUsuarioAppDto {
+    email: string;
+    full_name: string;
+    password: string;
+    role_code: string;
+}
+
+/** Respuesta de POST /auth/users: se usa tenant_user_id para vincular. */
+export interface UsuarioCreadoDto {
+    tenant_user_id: string;
 }
 
 /** Cuerpo de PATCH /enterprise/drivers/{id}/availability (VT-009). */

@@ -94,6 +94,36 @@ describe('ConductorService', () => {
             expect((await editado).nombreCompleto).toBe('Marta Ospina');
         });
 
+        it('debe crear el usuario de la app con rol driver y devolver su tenant_user_id', async () => {
+            const creado = firstValueFrom(service.crearUsuarioApp({
+                email: ' Marta.Ospina@Empresa.com ',
+                nombreCompleto: 'Marta Ospina',
+                password: 'ClaveSegura-2026'
+            }));
+
+            const req = httpMock.expectOne(`${apiUrl}/auth/users`);
+            expect(req.request.method).toBe('POST');
+            expect(req.request.body).toEqual({
+                email: 'marta.ospina@empresa.com',
+                full_name: 'Marta Ospina',
+                password: 'ClaveSegura-2026',
+                role_code: 'driver'
+            });
+            req.flush({ errors: [], data: { tenant_user_id: 'tu-123' } }, { status: 201, statusText: 'Created' });
+
+            expect(await creado).toBe('tu-123');
+        });
+
+        it('debe enviar tenant_user_id para vincular el conductor', async () => {
+            const editado = firstValueFrom(service.actualizar('40b739d6', { ...datos, tenantUserId: 'tu-123' }));
+
+            const req = httpMock.expectOne(`${apiUrl}/enterprise/drivers/40b739d6`);
+            expect(req.request.body.tenant_user_id).toBe('tu-123');
+            req.flush({ errors: [], data: { ...respuestaConductor.data, usuario_vinculado: true } });
+
+            expect((await editado).usuarioVinculado).toBe(true);
+        });
+
         it('debe cambiar la disponibilidad con PATCH .../availability (VT-009)', async () => {
             const cambio = firstValueFrom(service.cambiarDisponibilidad('40b739d6', 'descanso', 'Turno libre'));
 

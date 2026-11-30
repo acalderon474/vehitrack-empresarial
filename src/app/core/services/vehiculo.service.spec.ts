@@ -74,6 +74,21 @@ describe('VehiculoService', () => {
             expect(vehiculos[0].costoOperativoPorKm).toBe(850);
         });
 
+        it('debe pedir todas las páginas cuando hay más de 100 vehículos', async () => {
+            const lista = firstValueFrom(service.listar());
+            const pagina = (desde: number, cuantos: number) =>
+                Array.from({ length: cuantos }, (_, i) => ({ ...respuestaVehiculo.data, id: `v-${desde + i}`, placa: `AAA-${100 + desde + i}` }));
+
+            httpMock.expectOne(`${apiUrl}/enterprise/vehicles?pagina=1&limite=100`)
+                .flush({ errors: [], data: { elementos: pagina(0, 100), total: 130, pagina: 1, limite: 100 } });
+            httpMock.expectOne(`${apiUrl}/enterprise/vehicles?pagina=2&limite=100`)
+                .flush({ errors: [], data: { elementos: pagina(100, 30), total: 130, pagina: 2, limite: 100 } });
+
+            const vehiculos = await lista;
+            expect(vehiculos.length).toBe(130);
+            expect(vehiculos[129].id).toBe('v-129');
+        });
+
         it('debe registrar con POST /enterprise/vehicles (VT-006)', async () => {
             const creado = firstValueFrom(service.registrar(datos));
 
