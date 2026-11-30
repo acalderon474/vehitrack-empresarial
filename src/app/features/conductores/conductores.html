@@ -95,16 +95,46 @@
             }
           </div>
 
+          @if (modo() === 'registrar' || !seleccionado()?.usuarioVinculado) {
+            <fieldset class="usuario-app" [formGroup]="usuarioApp">
+              <legend>Usuario de la app del conductor</legend>
+              <label class="casilla">
+                <input type="checkbox" formControlName="crear">
+                Crear el usuario de la app y vincularlo a este conductor
+              </label>
+
+              @if (usuarioApp.controls.crear.value) {
+                <div class="campos">
+                  <label>
+                    Correo de acceso *
+                    <input type="email" formControlName="email" autocomplete="off"
+                      [class.invalido]="usuarioInvalido('email')">
+                  </label>
+                  <label>
+                    Contraseña inicial *
+                    <input type="password" formControlName="password" autocomplete="new-password"
+                      [class.invalido]="usuarioInvalido('password')">
+                  </label>
+                </div>
+                <p class="nota">
+                  Se crea con el rol de conductor (driver). La contraseña debe tener al menos 12 caracteres;
+                  entréguesela al conductor para que ingrese a la app.
+                </p>
+              }
+            </fieldset>
+          }
+
           @if (vencimientoIngresadoPasado()) {
             <p class="aviso-licencia" role="status">
               La licencia ingresada ya está vencida: el conductor no será elegible para asignaciones.
             </p>
           }
 
-          @if (formulario.invalid && formulario.touched) {
+          @if ((formulario.invalid && formulario.touched) || (usuarioApp.invalid && usuarioApp.touched)) {
             <p class="alerta">
               Revise los campos marcados: la identificación debe tener entre 5 y 12 dígitos, el teléfono
-              entre 7 y 10 dígitos y el viático no puede ser negativo.
+              entre 7 y 10 dígitos, el viático no puede ser negativo y, si crea el usuario de la app,
+              el correo debe ser válido y la contraseña de al menos 12 caracteres.
             </p>
           }
 
@@ -127,8 +157,8 @@
 
           <div class="herramientas">
             <input type="search" placeholder="Nombre o documento" aria-label="Buscar por nombre o documento"
-              [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)">
-            <select aria-label="Filtrar por disponibilidad" [ngModel]="filtroEstado()" (ngModelChange)="filtroEstado.set($event)">
+              [ngModel]="busqueda()" (ngModelChange)="buscar($event)">
+            <select aria-label="Filtrar por disponibilidad" [ngModel]="filtroEstado()" (ngModelChange)="filtrar($event)">
               <option value="">Todos</option>
               <option value="disponible">Disponible</option>
               <option value="asignado">Asignado</option>
@@ -153,7 +183,7 @@
             </thead>
 
             <tbody>
-              @for (conductor of filtrados(); track conductor.id) {
+              @for (conductor of visibles(); track conductor.id) {
                 <tr
                   [class.seleccionada]="conductor.id === seleccionadoId()"
                   (click)="seleccionar(conductor)"
@@ -178,6 +208,15 @@
           </table>
         </div>
 
+        <nav class="paginacion" aria-label="Paginación de conductores">
+          <span>Mostrando {{ rangoVisible() }}</span>
+          <div>
+            <button type="button" class="secundario" (click)="irAPagina(pagina() - 1)" [disabled]="pagina() <= 1">Anterior</button>
+            <span>Página {{ pagina() > totalPaginas() ? totalPaginas() : pagina() }} de {{ totalPaginas() }}</span>
+            <button type="button" class="secundario" (click)="irAPagina(pagina() + 1)" [disabled]="pagina() >= totalPaginas()">Siguiente</button>
+          </div>
+        </nav>
+
         <p class="nota">Un conductor con licencia vencida o que no esté disponible no es elegible para asignación.</p>
       </section>
 
@@ -185,8 +224,16 @@
         <section class="tarjeta perfil">
           <div class="barra">
             <h3>Perfil consultado</h3>
-            <button type="button" class="secundario" (click)="abrirEdicion()">Editar</button>
+            <button type="button" class="secundario" (click)="abrirEdicion()"
+              [disabled]="tieneAsignacionActiva(c)"
+              [attr.title]="tieneAsignacionActiva(c) ? 'No se puede editar con una asignación activa' : null">
+              Editar
+            </button>
           </div>
+
+          @if (tieneAsignacionActiva(c)) {
+            <p class="nota bloqueo">Tiene una asignación activa: la edición se habilita al cerrar el recorrido.</p>
+          }
 
           <p class="nombre">{{ c.nombreCompleto }}</p>
           <span [class]="'etiqueta ' + c.estado">{{ etiquetaEstado(c.estado) }}</span>
@@ -198,7 +245,15 @@
             <div><dt>Número de licencia</dt><dd>{{ c.numeroLicencia || '—' }}</dd></div>
             <div><dt>Licencia válida hasta</dt><dd>{{ formatearFecha(c.vencimientoLicencia) }}</dd></div>
             <div><dt>Viático diario</dt><dd>{{ c.viaticoDiario | cop }}</dd></div>
-            <div><dt>Usuario de app vinculado</dt><dd>{{ c.usuarioVinculado ? 'Sí' : 'No' }}</dd></div>
+            <div>
+              <dt>Usuario de app vinculado</dt>
+              <dd>
+                {{ c.usuarioVinculado ? 'Sí' : 'No' }}
+                @if (!c.usuarioVinculado && !tieneAsignacionActiva(c)) {
+                  <button type="button" class="enlace" (click)="abrirEdicion(true)">Vincular</button>
+                }
+              </dd>
+            </div>
             <div>
               <dt>Elegible para asignación</dt>
               <dd>{{ motivoNoElegible(c) ? 'No · ' + motivoNoElegible(c) : 'Sí' }}</dd>

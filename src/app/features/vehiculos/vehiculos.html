@@ -128,8 +128,8 @@
 
         <div class="herramientas">
           <input type="search" placeholder="Buscar por placa / tipo" aria-label="Buscar por placa o tipo"
-            [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)">
-          <select aria-label="Filtrar por estado" [ngModel]="filtroEstado()" (ngModelChange)="filtroEstado.set($event)">
+            [ngModel]="busqueda()" (ngModelChange)="buscar($event)">
+          <select aria-label="Filtrar por estado" [ngModel]="filtroEstado()" (ngModelChange)="filtrar($event)">
             <option value="">Todos los estados</option>
             <option value="disponible">Disponible</option>
             <option value="en_servicio">En servicio</option>
@@ -156,7 +156,7 @@
           </thead>
 
           <tbody>
-            @for (vehiculo of filtrados(); track vehiculo.id) {
+            @for (vehiculo of visibles(); track vehiculo.id) {
               <tr
                 [class.seleccionada]="vehiculo.id === seleccionadoId()"
                 (click)="seleccionar(vehiculo)"
@@ -182,6 +182,15 @@
           </tbody>
         </table>
       </div>
+
+      <nav class="paginacion" aria-label="Paginación de vehículos">
+        <span>Mostrando {{ rangoVisible() }}</span>
+        <div>
+          <button type="button" class="secundario" (click)="irAPagina(pagina() - 1)" [disabled]="pagina() <= 1">Anterior</button>
+          <span>Página {{ pagina() > totalPaginas() ? totalPaginas() : pagina() }} de {{ totalPaginas() }}</span>
+          <button type="button" class="secundario" (click)="irAPagina(pagina() + 1)" [disabled]="pagina() >= totalPaginas()">Siguiente</button>
+        </div>
+      </nav>
     </section>
 
     <div class="detalle">
@@ -189,8 +198,16 @@
         <section class="tarjeta">
           <div class="barra">
             <h3>Detalle seleccionado · {{ v.placa }}</h3>
-            <button type="button" class="secundario" (click)="abrirEdicion()">Editar</button>
+            <button type="button" class="secundario" (click)="abrirEdicion()"
+              [disabled]="tieneAsignacionActiva(v)"
+              [attr.title]="tieneAsignacionActiva(v) ? 'No se puede editar con una asignación activa' : null">
+              Editar
+            </button>
           </div>
+
+          @if (tieneAsignacionActiva(v)) {
+            <p class="nota bloqueo">Tiene una asignación activa: la edición se habilita al cerrar el recorrido.</p>
+          }
 
           <dl class="conciliacion">
             <div><dt>Tipo</dt><dd>{{ etiquetaTipo(v.tipo) }}</dd></div>

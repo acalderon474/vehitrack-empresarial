@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { switchMap } from 'rxjs';
 
 import { CopPipe } from '../../core/pipes/cop.pipe';
 import { ConductorService } from '../../core/services/conductor.service';
@@ -17,6 +18,15 @@ type Modo = 'ninguno' | 'registrar' | 'editar';
 
 /** Días de anticipación para alertar el vencimiento de la licencia. */
 export const DIAS_ALERTA_LICENCIA = 30;
+
+/** Filas por página en la tabla. */
+export const TAMANO_PAGINA = 10;
+
+/** Longitud mínima de la contraseña del usuario de la app. */
+export const LONGITUD_MINIMA_CLAVE = 12;
+
+export const MENSAJE_ASIGNACION_ACTIVA =
+  'El conductor tiene una asignación activa. Podrá editarlo cuando se registre el cierre del recorrido.';
 
 export const CATEGORIAS_LICENCIA = ['A1', 'A2', 'B1', 'B2', 'B3', 'C1', 'C2', 'C3'];
 
@@ -89,6 +99,7 @@ export class Conductores implements OnInit {
 
   readonly busqueda = signal('');
   readonly filtroEstado = signal('');
+  readonly pagina = signal(1);
 
   nuevoEstado: EstadoConductor = 'disponible';
   observaciones = '';
@@ -102,6 +113,28 @@ export class Conductores implements OnInit {
       (!texto || [c.nombreCompleto, c.numeroIdentificacion ?? '', c.numeroLicencia ?? '']
         .some(campo => campo.toLowerCase().includes(texto)))
     );
+  });
+
+  readonly totalPaginas = computed(() =>
+    Math.max(1, Math.ceil(this.filtrados().length / TAMANO_PAGINA))
+  );
+
+  /** Conductores de la página visible de la tabla. */
+  readonly visibles = computed(() => {
+    const pagina = Math.min(this.pagina(), this.totalPaginas());
+    const inicio = (pagina - 1) * TAMANO_PAGINA;
+    return this.filtrados().slice(inicio, inicio + TAMANO_PAGINA);
+  });
+
+  /** "11–20 de 34" */
+  readonly rangoVisible = computed(() => {
+    const total = this.filtrados().length;
+    if (total === 0) {
+      return '0 de 0';
+    }
+    const pagina = Math.min(this.pagina(), this.totalPaginas());
+    const inicio = (pagina - 1) * TAMANO_PAGINA + 1;
+    return `${inicio}–${inicio + this.visibles().length - 1} de ${total}`;
   });
 
   readonly total = computed(() => this.conductores().length);
@@ -133,7 +166,24 @@ export class Conductores implements OnInit {
     estado: ['disponible' as EstadoConductor, Validators.required],
   });
 
+  /** Usuario de la app que se crea y vincula al guardar (opcional). */
+  readonly usuarioApp = this.fb.group({
+    crear: [false],
+    email: [''],
+    password: [''],
+  });
+
   ngOnInit(): void {
+    // Las validaciones del usuario de la app aplican solo si se va a crear.
+    this.usuarioApp.controls.crear.valueChanges.subscribe(crear => {
+      const { email, password } = this.usuarioApp.controls;
+      email.setValidators(crear ? [Validators.required, Validators.email] : []);
+      password.setValidators(crear ? [Validators.required, Validators.minLength(LONGITUD_MINIMA_CLAVE)] : []);
+      email.updateValueAndValidity();
+      password.updateValueAndValidity();
+    });
+
+
     this.cargar();
   }
 
@@ -166,16 +216,24 @@ export class Conductores implements OnInit {
   abrirRegistro(): void {
     this.limpiarMensajes();
     this.formulario.reset();
+    this.usuarioApp.reset();
     this.modo.set('registrar');
   }
 
-  abrirEdicion(): void {
+  /** Abre la edición; con vincular=true marca de una vez la creación del usuario de la app. */
+  abrirEdicion(vincular = false): void {
     const c = this.seleccionado();
     if (!c) {
       return;
     }
 
+    if (this.tieneAsignacionActiva(c)) {
+      this.error.set(MENSAJE_ASIGNACION_ACTIVA);
+      return;
+    }
+
     this.limpiarMensajes();
+    this.usuarioApp.reset({ crear: vincular, email: '', password: '' });
     this.formulario.reset({
       nombreCompleto: c.nombreCompleto,
       numeroIdentificacion: c.numeroIdentificacion ?? '',
@@ -195,8 +253,9 @@ export class Conductores implements OnInit {
   }
 
   guardar(): void {
-    if (this.formulario.invalid) {
+    if (this.formulario.invalid || this.usuarioApp.invalid) {
       this.formulario.markAllAsTouched();
+      this.usuarioApp.markAllAsTouched();
       return;
     }
 
@@ -204,10 +263,29 @@ export class Conductores implements OnInit {
     const editando = this.modo() === 'editar';
     const actual = this.seleccionado();
 
-    const operacion$ = editando && actual
-      // Al editar se conserva la disponibilidad: se cambia desde el perfil.
-      ? this.servicio.actualizar(actual.id, { ...datos, estado: actual.estado })
-      : this.servicio.registrar(datos);
+    if (editando && actual && this.tieneAsignacionActiva(actual)) {
+      this.error.set(MENSAJE_ASIGNACION_ACTIVA);
+      return;
+    }
+
+    const guardarConductor = (tenantUserId?: string) => {
+      const conVinculo = tenantUserId ? { ...datos, tenantUserId } : datos;
+      return editando && actual
+        // Al editar se conserva la disponibilidad: se cambia desde el perfil.
+        ? this.servicio.actualizar(actual.id, { ...conVinculo, estado: actual.estado })
+        : this.servicio.registrar(conVinculo);
+    };
+
+    const usuario = this.usuarioApp.getRawValue();
+
+    // Si se pidió, primero se crea el usuario de la app y luego se vincula.
+    const operacion$ = usuario.crear
+      ? this.servicio.crearUsuarioApp({
+          email: usuario.email,
+          nombreCompleto: datos.nombreCompleto,
+          password: usuario.password,
+        }).pipe(switchMap(tenantUserId => guardarConductor(tenantUserId)))
+      : guardarConductor();
 
     this.guardando.set(true);
     this.limpiarMensajes();
@@ -226,7 +304,9 @@ export class Conductores implements OnInit {
         this.error.set(mensajeErrorFlota(
           fallo,
           editando ? 'actualizar conductores' : 'registrar conductores',
-          'Ya existe un conductor con esa identificación o licencia.',
+          usuario.crear
+            ? 'Ya existe un usuario con ese correo o un conductor con esa identificación.'
+            : 'Ya existe un conductor con esa identificación o licencia.',
         ));
       },
     });
@@ -255,6 +335,30 @@ export class Conductores implements OnInit {
         this.error.set(mensajeErrorFlota(fallo, 'cambiar la disponibilidad de los conductores'));
       },
     });
+  }
+
+  /** Un conductor asignado tiene un servicio en curso y no se puede editar. */
+  tieneAsignacionActiva(c: Conductor): boolean {
+    return c.estado === 'asignado';
+  }
+
+  buscar(texto: string): void {
+    this.busqueda.set(texto);
+    this.pagina.set(1);
+  }
+
+  filtrar(estado: string): void {
+    this.filtroEstado.set(estado);
+    this.pagina.set(1);
+  }
+
+  irAPagina(pagina: number): void {
+    this.pagina.set(Math.min(Math.max(1, pagina), this.totalPaginas()));
+  }
+
+  usuarioInvalido(campo: 'email' | 'password'): boolean {
+    const control = this.usuarioApp.controls[campo];
+    return control.invalid && (control.touched || control.dirty);
   }
 
   /** Usa el dato del backend y, si no viene, lo calcula con la fecha. */

@@ -106,18 +106,60 @@ describe('Vehiculos', () => {
   });
 
   it('debe editar el vehículo seleccionado conservando su estado', () => {
-    const enServicio = component.vehiculos().find(v => v.placa === 'JTR-441')!;
-    component.seleccionar(enServicio);
+    const v = component.vehiculos().find(x => x.placa === 'HGT-762')!;
+    component.seleccionar(v);
+    component.nuevoEstado = 'mantenimiento';
+    component.motivo = 'Revisión';
+    component.cambiarEstado();
     component.abrirEdicion();
 
-    expect(component.formulario.controls.placa.value).toBe('JTR-441');
+    expect(component.formulario.controls.placa.value).toBe('HGT-762');
 
-    component.formulario.patchValue({ capacidadPasajeros: 18 });
+    component.formulario.patchValue({ capacidadPasajeros: 9 });
     component.guardar();
 
-    const editado = component.vehiculos().find(v => v.placa === 'JTR-441')!;
-    expect(editado.capacidadPasajeros).toBe(18);
-    expect(editado.estado).toBe('en_servicio');
+    const editado = component.vehiculos().find(x => x.placa === 'HGT-762')!;
+    expect(editado.capacidadPasajeros).toBe(9);
+    expect(editado.estado).toBe('mantenimiento');
+  });
+
+  it('no debe permitir editar un vehículo con asignación activa', () => {
+    const enServicio = component.vehiculos().find(v => v.placa === 'JTR-441')!;
+    component.seleccionar(enServicio);
+    fixture.detectChanges();
+
+    const botonEditar = [...pantalla.querySelectorAll('button')]
+      .find(b => b.textContent?.trim() === 'Editar') as HTMLButtonElement;
+    expect(botonEditar.disabled).toBe(true);
+    expect(texto()).toContain('Tiene una asignación activa');
+
+    component.abrirEdicion();
+    expect(component.modo()).toBe('ninguno');
+    expect(component.error()).toContain('asignación activa');
+  });
+
+  it('debe paginar la tabla de diez en diez sin cambiar los indicadores', () => {
+    for (let i = 0; i < 9; i++) {
+      component.abrirRegistro();
+      component.formulario.patchValue({ placa: `PAG-${100 + i}` });
+      component.guardar();
+    }
+    fixture.detectChanges();
+
+    expect(component.total()).toBe(15);
+    expect(component.visibles().length).toBe(10);
+    expect(component.rangoVisible()).toBe('1–10 de 15');
+
+    component.irAPagina(2);
+    fixture.detectChanges();
+
+    expect(component.visibles().length).toBe(5);
+    expect(texto()).toContain('Mostrando 11–15 de 15');
+    expect(pantalla.querySelector('.indicador strong')?.textContent?.trim()).toBe('15');
+
+    component.buscar('KLA');
+    expect(component.pagina()).toBe(1);
+    expect(component.visibles().map(v => v.placa)).toEqual(['KLA-452']);
   });
 
   it('debe cambiar la disponibilidad con un motivo', () => {

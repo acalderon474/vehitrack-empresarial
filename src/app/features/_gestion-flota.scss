@@ -95,6 +95,22 @@ table {
 
 .vacio { text-align: center; color: #64748b; }
 
+.paginacion {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 12px;
+  color: #475569;
+  font-size: 13px;
+
+  div { display: flex; align-items: center; gap: 10px; }
+  button { margin-top: 0; padding: 6px 12px; }
+}
+
+.bloqueo { margin: 0 0 10px; color: #b45309; }
+
 .etiqueta {
   display: inline-block;
   padding: 4px 10px;

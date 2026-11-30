@@ -122,18 +122,104 @@ describe('Conductores', () => {
   });
 
   it('debe editar el conductor seleccionado conservando su disponibilidad', () => {
-    const luis = component.conductores().find(c => c.nombreCompleto === 'Luis Herrera')!;
-    component.seleccionar(luis);
+    const jorge = component.conductores().find(c => c.nombreCompleto === 'Jorge Castañeda')!;
+    component.seleccionar(jorge);
     component.abrirEdicion();
 
-    expect(component.formulario.controls.vencimientoLicencia.value).toBe('2027-04-03');
+    expect(component.formulario.controls.vencimientoLicencia.value).toBe('2026-12-10');
 
     component.formulario.patchValue({ categoriaLicencia: 'C3' });
     component.guardar();
 
-    const editado = component.conductores().find(c => c.nombreCompleto === 'Luis Herrera')!;
+    const editado = component.conductores().find(c => c.nombreCompleto === 'Jorge Castañeda')!;
     expect(editado.categoriaLicencia).toBe('C3');
-    expect(editado.estado).toBe('asignado');
+    expect(editado.estado).toBe('descanso');
+  });
+
+  it('no debe permitir editar un conductor con asignación activa', () => {
+    const luis = component.conductores().find(c => c.nombreCompleto === 'Luis Herrera')!;
+    component.seleccionar(luis);
+    fixture.detectChanges();
+
+    const botonEditar = [...pantalla.querySelectorAll('button')]
+      .find(b => b.textContent?.trim() === 'Editar') as HTMLButtonElement;
+    expect(botonEditar.disabled).toBe(true);
+
+    component.abrirEdicion();
+    expect(component.modo()).toBe('ninguno');
+    expect(component.error()).toContain('asignación activa');
+  });
+
+  it('debe crear el usuario de la app y vincularlo al registrar un conductor', () => {
+    component.abrirRegistro();
+    component.formulario.patchValue(nuevo);
+    component.usuarioApp.patchValue({ crear: true, email: 'paula.diaz@empresa.com', password: 'ClaveSegura-2026' });
+    component.guardar();
+
+    expect(component.seleccionado()?.nombreCompleto).toBe('Paula Díaz');
+    expect(component.seleccionado()?.usuarioVinculado).toBe(true);
+  });
+
+  it('debe vincular el usuario de la app a un conductor existente', () => {
+    const marta = component.conductores().find(c => c.nombreCompleto === 'Marta Ospina')!;
+    component.seleccionar(marta);
+    fixture.detectChanges();
+
+    const vincular = [...pantalla.querySelectorAll('button')]
+      .find(b => b.textContent?.trim() === 'Vincular') as HTMLButtonElement;
+    vincular.click();
+
+    expect(component.modo()).toBe('editar');
+    expect(component.usuarioApp.controls.crear.value).toBe(true);
+
+    component.usuarioApp.patchValue({ email: 'marta.ospina@empresa.com', password: 'ClaveSegura-2026' });
+    component.guardar();
+
+    expect(component.conductores().find(c => c.id === marta.id)?.usuarioVinculado).toBe(true);
+  });
+
+  it('no debe crear el usuario de la app con correo o contraseña inválidos', () => {
+    component.abrirRegistro();
+    component.formulario.patchValue(nuevo);
+    component.usuarioApp.patchValue({ crear: true, email: 'no-es-correo', password: 'corta' });
+    component.guardar();
+
+    expect(component.total()).toBe(6);
+    expect(component.usuarioInvalido('email')).toBe(true);
+    expect(component.usuarioInvalido('password')).toBe(true);
+  });
+
+  it('debe avisar si el correo del usuario de la app ya existe', () => {
+    const datosUsuario = { crear: true, email: 'repetido@empresa.com', password: 'ClaveSegura-2026' };
+
+    component.abrirRegistro();
+    component.formulario.patchValue(nuevo);
+    component.usuarioApp.patchValue(datosUsuario);
+    component.guardar();
+
+    component.abrirRegistro();
+    component.formulario.patchValue({ ...nuevo, nombreCompleto: 'Otra Persona', numeroIdentificacion: '99887766' });
+    component.usuarioApp.patchValue(datosUsuario);
+    component.guardar();
+
+    expect(component.total()).toBe(7);
+    expect(component.error()).toBe('Ya existe un usuario con ese correo o un conductor con esa identificación.');
+  });
+
+  it('debe paginar la tabla de conductores', () => {
+    for (let i = 0; i < 5; i++) {
+      component.abrirRegistro();
+      component.formulario.patchValue({ ...nuevo, nombreCompleto: `Conductor ${i}`, numeroIdentificacion: `5000000${i}` });
+      component.guardar();
+    }
+
+    expect(component.total()).toBe(11);
+    expect(component.visibles().length).toBe(10);
+    component.irAPagina(2);
+    expect(component.visibles().length).toBe(1);
+    component.filtrar('asignado');
+    expect(component.pagina()).toBe(1);
+    expect(component.rangoVisible()).toBe('1–2 de 2');
   });
 
   it('debe cambiar la disponibilidad de un conductor', () => {

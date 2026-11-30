@@ -34,6 +34,12 @@ const ETIQUETAS_ESTADO: Record<string, string> = {
   inactivo: 'Inactivo',
 };
 
+/** Filas por página en la tabla. */
+export const TAMANO_PAGINA = 10;
+
+export const MENSAJE_ASIGNACION_ACTIVA =
+  'El vehículo tiene una asignación activa. Podrá editarlo cuando se registre el cierre del recorrido.';
+
 /** Placa colombiana: ABC-123 (o ABC-12D). Se acepta escribirla con guion, espacio o junta. */
 export const PATRON_PLACA = /^\s*[A-Za-z]{3}[\s-]?\d{2}[0-9A-Za-z]\s*$/;
 
@@ -83,6 +89,7 @@ export class Vehiculos implements OnInit {
 
   readonly busqueda = signal('');
   readonly filtroEstado = signal('');
+  readonly pagina = signal(1);
 
   nuevoEstado: EstadoVehiculo = 'disponible';
   motivo = '';
@@ -102,6 +109,28 @@ export class Vehiculos implements OnInit {
 
       return coincideEstado && coincideTexto;
     });
+  });
+
+  readonly totalPaginas = computed(() =>
+    Math.max(1, Math.ceil(this.filtrados().length / TAMANO_PAGINA))
+  );
+
+  /** Vehículos de la página visible de la tabla. */
+  readonly visibles = computed(() => {
+    const pagina = Math.min(this.pagina(), this.totalPaginas());
+    const inicio = (pagina - 1) * TAMANO_PAGINA;
+    return this.filtrados().slice(inicio, inicio + TAMANO_PAGINA);
+  });
+
+  /** "11–20 de 34" */
+  readonly rangoVisible = computed(() => {
+    const total = this.filtrados().length;
+    if (total === 0) {
+      return '0 de 0';
+    }
+    const pagina = Math.min(this.pagina(), this.totalPaginas());
+    const inicio = (pagina - 1) * TAMANO_PAGINA + 1;
+    return `${inicio}–${inicio + this.visibles().length - 1} de ${total}`;
   });
 
   readonly total = computed(() => this.vehiculos().length);
@@ -172,6 +201,11 @@ export class Vehiculos implements OnInit {
       return;
     }
 
+    if (this.tieneAsignacionActiva(v)) {
+      this.error.set(MENSAJE_ASIGNACION_ACTIVA);
+      return;
+    }
+
     this.limpiarMensajes();
     this.formulario.reset({
       placa: v.placa,
@@ -203,6 +237,11 @@ export class Vehiculos implements OnInit {
     const datos: DatosVehiculo = { ...valores, placa: normalizarPlaca(valores.placa) };
     const editando = this.modo() === 'editar';
     const actual = this.seleccionado();
+
+    if (editando && actual && this.tieneAsignacionActiva(actual)) {
+      this.error.set(MENSAJE_ASIGNACION_ACTIVA);
+      return;
+    }
 
     if (!editando && this.placaRepetida(datos.placa)) {
       this.error.set(`Ya existe un vehículo con la placa ${datos.placa}.`);
@@ -278,6 +317,25 @@ export class Vehiculos implements OnInit {
 
   estaEnServicio(estado: string): boolean {
     return enServicio(estado);
+  }
+
+  /** Un vehículo en servicio tiene una asignación activa y no se puede editar. */
+  tieneAsignacionActiva(v: Vehiculo): boolean {
+    return enServicio(v.estado);
+  }
+
+  buscar(texto: string): void {
+    this.busqueda.set(texto);
+    this.pagina.set(1);
+  }
+
+  filtrar(estado: string): void {
+    this.filtroEstado.set(estado);
+    this.pagina.set(1);
+  }
+
+  irAPagina(pagina: number): void {
+    this.pagina.set(Math.min(Math.max(1, pagina), this.totalPaginas()));
   }
 
   private prepararCambioEstado(): void {
