@@ -1,1 +1,254 @@
-<p>vehiculos works!</p>
+<section class="panel">
+
+  <header class="encabezado">
+    <h2>Gestión de vehículos</h2>
+    <p>Flota empresarial · capacidad, costos y disponibilidad actual</p>
+  </header>
+
+  @if (error()) {
+    <p class="alerta" role="alert">{{ error() }}</p>
+  }
+
+  @if (aviso()) {
+    <p class="confirmacion" role="status">{{ aviso() }}</p>
+  }
+
+  @if (cargando() && vehiculos().length === 0) {
+    <p class="estado-carga">Cargando vehículos...</p>
+  } @else {
+
+    <div class="indicadores">
+      <article class="indicador">
+        <span>Flota registrada</span>
+        <strong>{{ total() }}</strong>
+      </article>
+
+      <article class="indicador exito">
+        <span>Disponibles</span>
+        <strong>{{ disponibles() }}</strong>
+      </article>
+
+      <article class="indicador">
+        <span>En servicio</span>
+        <strong>{{ enServicio() }}</strong>
+      </article>
+
+      <article class="indicador aviso">
+        <span>En mantenimiento</span>
+        <strong>{{ enMantenimiento() }}</strong>
+      </article>
+    </div>
+
+    @if (modo() !== 'ninguno') {
+      <section class="tarjeta formulario">
+        <h3>{{ modo() === 'registrar' ? 'Registrar vehículo' : 'Editar vehículo · ' + seleccionado()?.placa }}</h3>
+
+        <form [formGroup]="formulario" (ngSubmit)="guardar()" novalidate>
+          <div class="campos">
+            <label>
+              Placa *
+              <input type="text" formControlName="placa" placeholder="ABC-123" maxlength="7"
+                autocomplete="off" [class.invalido]="campoInvalido('placa')">
+            </label>
+            <label>
+              Tipo *
+              <select formControlName="tipo">
+                @for (tipo of tipos; track tipo.valor) {
+                  <option [value]="tipo.valor">{{ tipo.etiqueta }}</option>
+                }
+              </select>
+            </label>
+            <label>
+              Marca
+              <input type="text" formControlName="marca" maxlength="40">
+            </label>
+            <label>
+              Modelo
+              <input type="text" formControlName="modelo" maxlength="40">
+            </label>
+            <label>
+              Año del modelo
+              <input type="number" formControlName="anioModelo" min="1990" [max]="anioMaximo"
+                [class.invalido]="campoInvalido('anioModelo')">
+            </label>
+            <label>
+              Puestos *
+              <input type="number" formControlName="capacidadPasajeros" min="1" max="80"
+                [class.invalido]="campoInvalido('capacidadPasajeros')">
+            </label>
+            <label>
+              Rendimiento (km/gal) *
+              <input type="number" formControlName="rendimientoKmGal" min="1" step="0.1"
+                [class.invalido]="campoInvalido('rendimientoKmGal')">
+            </label>
+            <label>
+              Desgaste (COP/km) *
+              <input type="number" formControlName="costoOperativoPorKm" min="0"
+                [class.invalido]="campoInvalido('costoOperativoPorKm')">
+            </label>
+            <label>
+              Costo de despacho (COP) *
+              <input type="number" formControlName="costoDespacho" min="0"
+                [class.invalido]="campoInvalido('costoDespacho')">
+            </label>
+            @if (modo() === 'registrar') {
+              <label>
+                Estado inicial *
+                <select formControlName="estado">
+                  @for (estado of estadosManuales; track estado) {
+                    <option [value]="estado">{{ etiquetaEstado(estado) }}</option>
+                  }
+                </select>
+              </label>
+            }
+          </div>
+
+          @if (formulario.invalid && formulario.touched) {
+            <p class="alerta">
+              Revise los campos marcados: la placa debe tener el formato ABC-123, los puestos
+              entre 1 y 80, el rendimiento mayor que cero y los costos no pueden ser negativos.
+            </p>
+          }
+
+          <div class="acciones">
+            <button type="submit" [disabled]="guardando()">
+              {{ guardando() ? 'Guardando...' : (modo() === 'registrar' ? 'Registrar vehículo' : 'Guardar cambios') }}
+            </button>
+            <button type="button" class="secundario" (click)="cancelarFormulario()" [disabled]="guardando()">
+              Cancelar
+            </button>
+          </div>
+        </form>
+      </section>
+    }
+
+    <section class="tarjeta">
+      <div class="barra">
+        <h3>Flota empresarial</h3>
+
+        <div class="herramientas">
+          <input type="search" placeholder="Buscar por placa / tipo" aria-label="Buscar por placa o tipo"
+            [ngModel]="busqueda()" (ngModelChange)="busqueda.set($event)">
+          <select aria-label="Filtrar por estado" [ngModel]="filtroEstado()" (ngModelChange)="filtroEstado.set($event)">
+            <option value="">Todos los estados</option>
+            <option value="disponible">Disponible</option>
+            <option value="en_servicio">En servicio</option>
+            <option value="mantenimiento">Mantenimiento</option>
+            <option value="inactivo">Inactivo</option>
+          </select>
+          <button type="button" class="principal" (click)="abrirRegistro()">+ Registrar vehículo</button>
+        </div>
+      </div>
+
+      <div class="tabla-contenedor">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Placa</th>
+              <th scope="col">Tipo</th>
+              <th scope="col">Marca / modelo</th>
+              <th scope="col">Puestos</th>
+              <th scope="col">Rend. km/gal</th>
+              <th scope="col">Desgaste COP/km</th>
+              <th scope="col">Despacho</th>
+              <th scope="col">Estado</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (vehiculo of filtrados(); track vehiculo.id) {
+              <tr
+                [class.seleccionada]="vehiculo.id === seleccionadoId()"
+                (click)="seleccionar(vehiculo)"
+                (keydown.enter)="seleccionar(vehiculo)"
+                tabindex="0"
+                [attr.aria-selected]="vehiculo.id === seleccionadoId()">
+                <td>{{ vehiculo.placa }}</td>
+                <td>{{ etiquetaTipo(vehiculo.tipo) }}</td>
+                <td>{{ vehiculo.marca || '—' }} {{ vehiculo.modelo || '' }}</td>
+                <td>{{ vehiculo.capacidadPasajeros }}</td>
+                <td>{{ numero(vehiculo.rendimientoKmGal) }}</td>
+                <td>{{ vehiculo.costoOperativoPorKm | cop }}</td>
+                <td>{{ vehiculo.costoDespacho | cop }}</td>
+                <td><span [class]="'etiqueta ' + claseEstado(vehiculo.estado)">{{ etiquetaEstado(vehiculo.estado) }}</span></td>
+              </tr>
+            } @empty {
+              <tr>
+                <td colspan="8" class="vacio">
+                  {{ vehiculos().length === 0 ? 'No hay vehículos registrados.' : 'Ningún vehículo coincide con la búsqueda.' }}
+                </td>
+              </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+    </section>
+
+    <div class="detalle">
+      @if (seleccionado(); as v) {
+        <section class="tarjeta">
+          <div class="barra">
+            <h3>Detalle seleccionado · {{ v.placa }}</h3>
+            <button type="button" class="secundario" (click)="abrirEdicion()">Editar</button>
+          </div>
+
+          <dl class="conciliacion">
+            <div><dt>Tipo</dt><dd>{{ etiquetaTipo(v.tipo) }}</dd></div>
+            <div><dt>Marca / modelo</dt><dd>{{ v.marca || '—' }} {{ v.modelo || '' }} {{ v.anioModelo ?? '' }}</dd></div>
+            <div><dt>Capacidad</dt><dd>{{ v.capacidadPasajeros }} pasajeros</dd></div>
+            <div><dt>Rendimiento</dt><dd>{{ numero(v.rendimientoKmGal) }} km/gal</dd></div>
+            <div><dt>Desgaste unitario</dt><dd>{{ v.costoOperativoPorKm | cop }} COP/km</dd></div>
+            <div><dt>Costo de despacho</dt><dd>{{ v.costoDespacho | cop }}</dd></div>
+            <div><dt>Estado actual</dt><dd>{{ etiquetaEstado(v.estado) }}</dd></div>
+          </dl>
+
+          <h4>Cambiar disponibilidad</h4>
+          @if (estaEnServicio(v.estado)) {
+            <p class="nota">
+              El vehículo está en servicio. Vuelve a quedar disponible cuando se registre
+              el cierre del recorrido.
+            </p>
+          } @else {
+            <div class="cambio-estado">
+              <label>
+                Nuevo estado
+                <select [(ngModel)]="nuevoEstado" name="nuevoEstado">
+                  @for (estado of estadosManuales; track estado) {
+                    <option [value]="estado">{{ etiquetaEstado(estado) }}</option>
+                  }
+                </select>
+              </label>
+              <label class="motivo">
+                Motivo *
+                <input type="text" [(ngModel)]="motivo" name="motivo" maxlength="120"
+                  placeholder="Ej.: cambio de aceite">
+              </label>
+              <button type="button" (click)="cambiarEstado()"
+                [disabled]="guardando() || !motivo.trim() || nuevoEstado === v.estado">
+                Aplicar
+              </button>
+            </div>
+          }
+        </section>
+      }
+
+      <section class="tarjeta">
+        <h3>Reglas de disponibilidad y costos</h3>
+        <p class="regla">
+          El costo total del servicio incluye combustible, desgaste por distancia, despacho, conductor y
+          peajes. <strong>No equivale</strong> al campo de costo por km.
+        </p>
+        <dl class="conciliacion">
+          <div><dt>Vehículos en servicio</dt><dd>{{ placasEnServicio() }}</dd></div>
+          <div><dt>Vehículos disponibles</dt><dd>{{ placasDisponibles() }}</dd></div>
+          <div><dt>Inactivos</dt><dd>{{ inactivos() }}</dd></div>
+          <div><dt>Validación de alta</dt><dd>Placa única, capacidad y estado</dd></div>
+        </dl>
+      </section>
+    </div>
+  }
+
+  @if (datosDePrueba) {
+    <footer class="pie">Escenario académico de referencia · Datos ilustrativos, no provenientes de una API en producción</footer>
+  }
+</section>
