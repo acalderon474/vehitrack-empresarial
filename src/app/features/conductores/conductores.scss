@@ -1,0 +1,83 @@
+@use '../gestion-flota';
+
+.principal-conductores {
+  display: grid;
+  grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr);
+  gap: 16px;
+  align-items: start;
+  margin-bottom: 16px;
+
+  .tarjeta { margin-bottom: 0; }
+}
+
+.perfil {
+  .nombre { margin: 0 0 8px; font-size: 20px; font-weight: 700; color: #0f3157; }
+  .etiqueta { margin-bottom: 10px; }
+}
+
+.alerta-licencia {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 12px 14px;
+  margin-bottom: 10px;
+  border-radius: 10px;
+  background: #fff8e8;
+
+  strong { display: block; color: #0f3157; }
+  span { color: #475569; font-size: 14px; }
+
+  .dias {
+    padding: 4px 10px;
+    border-radius: 999px;
+    background: #fef3c7;
+    color: #b45309;
+    font-size: 12px;
+    font-weight: 700;
+  }
+
+  &.vencida {
+    background: #fef2f2;
+
+    .dias { background: #fee2e2; color: #b91c1c; }
+  }
+}
+
+.aviso-licencia {
+  color: #b45309;
+  background: #fff8e8;
+  padding: 10px 12px;
+  border-radius: 8px;
+}
+
+.usuario-app {
+  margin: 14px 0 0;
+  padding: 12px 14px;
+  border: 1px solid #e2e8f0;
+  border-radius: 10px;
+
+  legend { padding: 0 6px; font-size: 13px; font-weight: 700; color: #0f3157; }
+
+  .casilla {
+    flex-direction: row;
+    align-items: center;
+    gap: 8px;
+    margin-bottom: 10px;
+    font-weight: 400;
+  }
+}
+
+button.enlace {
+  margin: 0 0 0 8px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: #1d4ed8;
+  font-weight: 600;
+  text-decoration: underline;
+}
+
+@media (max-width: 900px) {
+  .principal-conductores { grid-template-columns: 1fr; }
+}

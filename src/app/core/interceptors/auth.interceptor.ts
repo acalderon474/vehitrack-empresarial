@@ -8,9 +8,12 @@ import { environment } from '../../../environments/environment';
 import type { DatosSesionDto } from '../dto/auth.dto';
 
 // Credenciales exclusivas del entorno académico.
+// TEMPORAL: se usa el administrador porque el despachador no tiene los
+// permisos fleet.write ni drivers.write en la API v2 (acordado con Luis).
+// Cambiar cuando exista un usuario con solo esos permisos o un inicio de sesión real.
 const CREDENCIALES_DEMO = {
-    email: 'despachador@empresa.com',
-    password: 'UnaClaveSeguraDe12+',
+    email: 'admin@empresa.com',
+    password: 'oc7ErZsIVKMJPvS8wnSpIEkDfZpc6I03',
     tenant_id: '00000000-0000-0000-0000-000000000001'
 };
 

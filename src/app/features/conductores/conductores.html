@@ -1,1 +1,433 @@
-<p>conductores works!</p>
+<section class="panel">
+
+  <header class="encabezado">
+    <h2>Gestión de conductores</h2>
+    <p>Disponibilidad operativa, licencias y elegibilidad para asignaciones</p>
+  </header>
+
+  @if (error()) {
+  <p class="alerta" role="alert">{{ error() }}</p>
+  }
+
+  @if (aviso()) {
+  <p class="confirmacion" role="status">{{ aviso() }}</p>
+  }
+
+  @if (cargando() && conductores().length === 0) {
+  <p class="estado-carga">Cargando conductores...</p>
+  } @else {
+
+  <div class="indicadores">
+    <article class="indicador">
+      <span>Registrados</span>
+      <strong>{{ total() }}</strong>
+    </article>
+
+    <article class="indicador exito">
+      <span>Disponibles</span>
+      <strong>{{ disponibles() }}</strong>
+    </article>
+
+    <article class="indicador">
+      <span>Asignados</span>
+      <strong>{{ asignados() }}</strong>
+    </article>
+
+    <article class="indicador aviso">
+      <span>En descanso</span>
+      <strong>{{ enDescanso() }}</strong>
+    </article>
+  </div>
+
+  @if (modo() !== 'ninguno') {
+  <section class="tarjeta formulario">
+    <h3>{{ modo() === 'registrar' ? 'Nuevo conductor' : 'Editar conductor · ' + seleccionado()?.nombreCompleto }}</h3>
+
+    <form [formGroup]="formulario" (ngSubmit)="guardar()" novalidate>
+      <div class="campos">
+        <label>
+          Nombre completo *
+          <input type="text" formControlName="nombreCompleto" maxlength="80"
+            [class.invalido]="campoInvalido('nombreCompleto')">
+        </label>
+        <label>
+          Identificación *
+          <input type="text" inputmode="numeric" formControlName="numeroIdentificacion" maxlength="12"
+            [class.invalido]="campoInvalido('numeroIdentificacion')">
+        </label>
+        <label>
+          Teléfono *
+          <input type="tel" inputmode="numeric" formControlName="telefono" maxlength="10"
+            [class.invalido]="campoInvalido('telefono')">
+        </label>
+        <label>
+          Número de licencia *
+          <input type="text" formControlName="numeroLicencia" maxlength="30"
+            [class.invalido]="campoInvalido('numeroLicencia')">
+        </label>
+        <label>
+          Categoría *
+          <select formControlName="categoriaLicencia">
+            @for (categoria of categorias; track categoria) {
+            <option [value]="categoria">{{ categoria }}</option>
+            }
+          </select>
+        </label>
+        <label>
+          Vencimiento de la licencia *
+          <input type="date" formControlName="vencimientoLicencia"
+            [class.invalido]="campoInvalido('vencimientoLicencia')">
+        </label>
+        <label>
+          Viático diario (COP) *
+          <input type="number" formControlName="viaticoDiario" min="0"
+            [class.invalido]="campoInvalido('viaticoDiario')">
+        </label>
+        @if (modo() === 'registrar') {
+        <label>
+          Disponibilidad inicial *
+          <select formControlName="estado">
+            @for (estado of estadosManuales; track estado) {
+            <option [value]="estado">{{ etiquetaEstado(estado) }}</option>
+            }
+          </select>
+        </label>
+        }
+      </div>
+
+      @let estadoRecuperacion = estadoVinculacionPendiente();
+
+      @if (modo() === 'registrar' || !seleccionado()?.usuarioVinculado) {
+
+      <fieldset class="usuario-app" [formGroup]="usuarioApp" [attr.disabled]="guardando() ? '' : null">
+
+        <legend>Usuario de la app del conductor</legend>
+
+        <label class="casilla">
+          <input type="checkbox" formControlName="crear">
+          Crear o recuperar el usuario de la app y vincularlo a este conductor
+        </label>
+
+        @if (usuarioApp.controls.crear.value) {
+
+        <div class="campos">
+
+          <label>
+            Correo de acceso *
+
+            <input type="email" formControlName="email" autocomplete="off" [class.invalido]="usuarioInvalido('email')">
+          </label>
+
+          @if (estadoRecuperacion === 'ninguna') {
+
+          <label>
+            Contraseña inicial *
+
+            <input type="password" formControlName="password" autocomplete="new-password"
+              [class.invalido]="usuarioInvalido('password')">
+          </label>
+
+          }
+
+        </div>
+
+        @if (estadoRecuperacion === 'pendiente') {
+
+        <p class="aviso-licencia" role="status">
+          Existe una cuenta previamente creada.
+          Puede recuperar la vinculación pendiente sin
+          ingresar nuevamente la contraseña.
+        </p>
+
+        } @else if (estadoRecuperacion === 'incierta') {
+
+        <p class="alerta" role="alert">
+          No se pudo confirmar la creación de la cuenta.
+          Verifique su estado antes de continuar.
+        </p>
+
+        } @else if (estadoRecuperacion === 'conflicto') {
+
+        <p class="alerta" role="alert">
+          No se pudo recuperar la operación.
+          Compruebe la identificación y el correo
+          utilizados originalmente.
+        </p>
+
+        } @else {
+
+        <p class="nota">
+          Se crea con el rol de conductor (driver).
+          La contraseña debe tener al menos 12 caracteres;
+          entréguesela al conductor de forma segura.
+        </p>
+
+        }
+
+        <p class="nota">
+          Si falla la vinculación después de crear la cuenta,
+          utilice la misma identificación y correo electrónico
+          para recuperar la operación pendiente.
+        </p>
+
+        }
+
+      </fieldset>
+
+      }
+
+      @if (vencimientoIngresadoPasado()) {
+      <p class="aviso-licencia" role="status">
+        La licencia ingresada ya está vencida: el conductor no será elegible para asignaciones.
+      </p>
+      }
+
+      @if (
+      (formulario.invalid && formulario.touched) ||
+      (
+      usuarioApp.controls.crear.value &&
+      usuarioApp.touched &&
+      (
+      usuarioApp.controls.email.invalid ||
+      (
+      estadoRecuperacion === 'ninguna' &&
+      usuarioApp.controls.password.invalid
+      )
+      )
+      )
+      ) {
+
+      <p class="alerta">
+        Revise los campos marcados: la identificación debe tener
+        entre 5 y 12 dígitos, el teléfono entre 7 y 10 dígitos
+        y el viático no puede ser negativo.
+
+        @if (usuarioApp.controls.crear.value) {
+        El correo electrónico debe ser válido.
+
+        @if (estadoRecuperacion === 'ninguna') {
+        La contraseña debe tener al menos 12 caracteres.
+        }
+        }
+      </p>
+
+      }
+
+      <div class="acciones">
+        <button type="submit" [disabled]="
+    guardando() ||
+    cargando() ||
+    estadoRecuperacion === 'incierta' ||
+    estadoRecuperacion === 'conflicto'
+  ">
+
+          @if (guardando()) {
+
+          Guardando...
+
+          } @else if (
+          usuarioApp.controls.crear.value &&
+          estadoRecuperacion === 'pendiente'
+          ) {
+
+          Reintentar vinculación
+
+          } @else {
+
+          {{ modo() === 'registrar'
+          ? 'Registrar conductor'
+          : 'Guardar cambios' }}
+
+          }
+
+        </button>
+        <button type="button" class="secundario" (click)="cancelarFormulario()" [disabled]="guardando()">
+          Cancelar
+        </button>
+      </div>
+    </form>
+  </section>
+  }
+
+  <div class="principal-conductores">
+    <section class="tarjeta">
+      <div class="barra">
+        <h3>Listado de conductores</h3>
+
+        <div class="herramientas">
+          <input type="search" placeholder="Nombre o documento" aria-label="Buscar por nombre o documento"
+            [ngModel]="busqueda()" (ngModelChange)="buscar($event)">
+          <select aria-label="Filtrar por disponibilidad" [ngModel]="filtroEstado()" (ngModelChange)="filtrar($event)">
+            <option value="">Todos</option>
+            <option value="disponible">Disponible</option>
+            <option value="asignado">Asignado</option>
+            <option value="descanso">Descanso</option>
+            <option value="inactivo">Inactivo</option>
+          </select>
+          <button type="button" class="principal" (click)="abrirRegistro()">+ Nuevo conductor</button>
+        </div>
+      </div>
+
+      <div class="tabla-contenedor">
+        <table>
+          <thead>
+            <tr>
+              <th scope="col">Nombre</th>
+              <th scope="col">Identificación</th>
+              <th scope="col">Licencia</th>
+              <th scope="col">Vencimiento</th>
+              <th scope="col">Disponibilidad</th>
+              <th scope="col">Vigencia</th>
+            </tr>
+          </thead>
+
+          <tbody>
+            @for (conductor of visibles(); track conductor.id) {
+            <tr [class.seleccionada]="conductor.id === seleccionadoId()" (click)="seleccionar(conductor)"
+              (keydown.enter)="seleccionar(conductor)" tabindex="0"
+              [attr.aria-selected]="conductor.id === seleccionadoId()">
+              <td>{{ conductor.nombreCompleto }}</td>
+              <td>{{ conductor.numeroIdentificacion || '—' }}</td>
+              <td>{{ conductor.categoriaLicencia }}</td>
+              <td>{{ formatearFecha(conductor.vencimientoLicencia) }}</td>
+              <td><span [class]="'etiqueta ' + conductor.estado">{{ etiquetaEstado(conductor.estado) }}</span></td>
+              <td><span [class]="'etiqueta ' + claseVigencia(conductor)">{{ textoVigencia(conductor) }}</span></td>
+            </tr>
+            } @empty {
+            <tr>
+              <td colspan="6" class="vacio">
+                {{ conductores().length === 0 ? 'No hay conductores registrados.' : 'Ningún conductor coincide con la
+                búsqueda.' }}
+              </td>
+            </tr>
+            }
+          </tbody>
+        </table>
+      </div>
+
+      <nav class="paginacion" aria-label="Paginación de conductores">
+        <span>Mostrando {{ rangoVisible() }}</span>
+        <div>
+          <button type="button" class="secundario" (click)="irAPagina(pagina() - 1)"
+            [disabled]="pagina() <= 1">Anterior</button>
+          <span>Página {{ pagina() > totalPaginas() ? totalPaginas() : pagina() }} de {{ totalPaginas() }}</span>
+          <button type="button" class="secundario" (click)="irAPagina(pagina() + 1)"
+            [disabled]="pagina() >= totalPaginas()">Siguiente</button>
+        </div>
+      </nav>
+
+      <p class="nota">Un conductor con licencia vencida o que no esté disponible no es elegible para asignación.</p>
+    </section>
+
+    @if (seleccionado(); as c) {
+    <section class="tarjeta perfil">
+      <div class="barra">
+        <h3>Perfil consultado</h3>
+        <button type="button" class="secundario" (click)="abrirEdicion()" [disabled]="tieneAsignacionActiva(c)"
+          [attr.title]="tieneAsignacionActiva(c) ? 'No se puede editar con una asignación activa' : null">
+          Editar
+        </button>
+      </div>
+
+      @if (tieneAsignacionActiva(c)) {
+      <p class="nota bloqueo">Tiene una asignación activa: la edición se habilita al cerrar el recorrido.</p>
+      }
+
+      <p class="nombre">{{ c.nombreCompleto }}</p>
+      <span [class]="'etiqueta ' + c.estado">{{ etiquetaEstado(c.estado) }}</span>
+
+      <dl class="conciliacion">
+        <div>
+          <dt>Identificación</dt>
+          <dd>{{ c.numeroIdentificacion || '—' }}</dd>
+        </div>
+        <div>
+          <dt>Teléfono</dt>
+          <dd>{{ c.telefono || '—' }}</dd>
+        </div>
+        <div>
+          <dt>Categoría</dt>
+          <dd>{{ c.categoriaLicencia }}</dd>
+        </div>
+        <div>
+          <dt>Número de licencia</dt>
+          <dd>{{ c.numeroLicencia || '—' }}</dd>
+        </div>
+        <div>
+          <dt>Licencia válida hasta</dt>
+          <dd>{{ formatearFecha(c.vencimientoLicencia) }}</dd>
+        </div>
+        <div>
+          <dt>Viático diario</dt>
+          <dd>{{ c.viaticoDiario | cop }}</dd>
+        </div>
+        <div>
+          <dt>Usuario de app vinculado</dt>
+          <dd>
+            {{ c.usuarioVinculado ? 'Sí' : 'No' }}
+            @if (!c.usuarioVinculado && !tieneAsignacionActiva(c)) {
+            <button type="button" class="enlace" (click)="abrirEdicion(true)">Vincular</button>
+            }
+          </dd>
+        </div>
+        <div>
+          <dt>Elegible para asignación</dt>
+          <dd>{{ motivoNoElegible(c) ? 'No · ' + motivoNoElegible(c) : 'Sí' }}</dd>
+        </div>
+      </dl>
+
+      <h4>Cambiar disponibilidad</h4>
+      @if (c.estado === 'asignado') {
+      <p class="nota">
+        El conductor está asignado a un servicio. Vuelve a quedar disponible cuando se registre
+        el cierre del recorrido.
+      </p>
+      } @else {
+      <div class="cambio-estado">
+        <label>
+          Nuevo estado
+          <select [(ngModel)]="nuevoEstado" name="nuevoEstado">
+            @for (estado of estadosManuales; track estado) {
+            <option [value]="estado">{{ etiquetaEstado(estado) }}</option>
+            }
+          </select>
+        </label>
+        <label class="motivo">
+          Observaciones
+          <input type="text" [(ngModel)]="observaciones" name="observaciones" maxlength="120"
+            placeholder="Ej.: turno mañana">
+        </label>
+        <button type="button" (click)="cambiarDisponibilidad()" [disabled]="guardando() || nuevoEstado === c.estado">
+          Aplicar
+        </button>
+      </div>
+      }
+    </section>
+    }
+  </div>
+
+  <section class="tarjeta">
+    <h3>Alertas de documentación</h3>
+
+    @for (alerta of alertas(); track alerta.conductor.id) {
+    <div class="alerta-licencia" [class.vencida]="alerta.dias < 0">
+      <div>
+        <strong>{{ alerta.conductor.nombreCompleto }}</strong>
+        <span>{{ alerta.dias < 0 ? 'Venció el' : 'Vence el' }} {{ formatearFecha(alerta.conductor.vencimientoLicencia)
+            }}</span>
+      </div>
+      <span class="dias">
+        {{ alerta.dias < 0 ? 'Vencida' : (alerta.dias===0 ? 'Hoy' : alerta.dias + (alerta.dias===1 ? ' día' : ' días' ))
+          }} </span>
+    </div>
+    } @empty {
+    <p class="nota">No hay licencias vencidas ni próximas a vencer en los siguientes 30 días.</p>
+    }
+  </section>
+  }
+
+  @if (datosDePrueba) {
+  <footer class="pie">Escenario académico de referencia · Datos ilustrativos, no provenientes de una API en producción
+  </footer>
+  }
+</section>
