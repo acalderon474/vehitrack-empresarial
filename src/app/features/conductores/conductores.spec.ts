@@ -3,6 +3,12 @@ import { provideHttpClient } from '@angular/common/http';
 
 import { Conductores, diasHasta, formatearFecha } from './conductores';
 import { environment } from '../../../environments/environment';
+import { vi } from 'vitest';
+import { throwError, tap } from 'rxjs';
+
+import { ConductorService } from '../../core/services/conductor.service';
+
+import { claveRecuperacion, recuperarPendiente } from '../../core/utils/recuperacion-conductor';
 
 describe('Conductores', () => {
   let component: Conductores;
@@ -24,6 +30,15 @@ describe('Conductores', () => {
   };
 
   beforeEach(async () => {
+    Object.keys(sessionStorage)
+  .filter(clave =>
+    clave.startsWith(
+      '["vehitrack","conductor-pendiente",'
+    )
+  )
+  .forEach(clave =>
+    sessionStorage.removeItem(clave)
+  );
     environment.apiBaseUrl = '';
 
     await TestBed.configureTestingModule({
@@ -43,7 +58,19 @@ describe('Conductores', () => {
 
   afterEach(() => {
     environment.apiBaseUrl = urlOriginal;
-  });
+  vi.restoreAllMocks();
+
+  Object.keys(sessionStorage)
+    .filter(clave =>
+      clave.startsWith(
+        '["vehitrack","conductor-pendiente",'
+      )
+    )
+    .forEach(clave =>
+      sessionStorage.removeItem(clave)
+    );
+
+});
 
   it('debe crear el componente', () => {
     expect(component).toBeTruthy();
@@ -205,6 +232,442 @@ describe('Conductores', () => {
     expect(component.total()).toBe(7);
     expect(component.error()).toBe('Ya existe un usuario con ese correo o un conductor con esa identificación.');
   });
+
+it('PR-01: debe recuperar la vinculacion sin duplicar usuarios', () => {
+
+  const servicio = TestBed.inject(ConductorService);
+
+  const crearUsuario = vi.spyOn(
+    servicio,
+    'crearUsuarioApp'
+  );
+
+  const registrar = vi.spyOn(
+    servicio,
+    'registrar'
+  ).mockImplementationOnce(() =>
+    throwError(() => ({
+      status: 500,
+      message: 'Fallo de vinculacion simulado'
+    }))
+  );
+
+  component.abrirRegistro();
+  component.formulario.patchValue(nuevo);
+
+  component.usuarioApp.patchValue({
+    crear: true,
+    email: 'recuperacion@example.com',
+    password: 'ClaveSegura-2026'
+  });
+
+  const clave = claveRecuperacion(
+    '',
+    'demo',
+    'demo',
+    nuevo.numeroIdentificacion
+  );
+
+  // Primer intento: se crea la cuenta,
+  // pero falla el registro del conductor.
+  component.guardar();
+
+  expect(crearUsuario).toHaveBeenCalledTimes(1);
+  expect(registrar).toHaveBeenCalledTimes(1);
+
+  const pendiente = recuperarPendiente(clave);
+
+  expect(pendiente).not.toBeNull();
+  expect(pendiente?.tenantUserId).toBeTruthy();
+
+  expect(component.guardando()).toBe(false);
+  expect(component.error()).toContain('cuenta');
+
+  expect(
+    component.estadoVinculacionPendiente()
+  ).toBe('pendiente');
+
+  // Comprobar el comportamiento de la interfaz.
+  fixture.detectChanges();
+
+  expect(texto()).toContain(
+    'Reintentar vinculación'
+  );
+
+  expect(
+    pantalla.querySelector('input[type="password"]')
+  ).toBeNull();
+
+  // Segundo intento, sin contraseña.
+  component.usuarioApp.patchValue({
+    password: ''
+  });
+
+  component.guardar();
+
+  // La cuenta solamente debe crearse una vez.
+  expect(crearUsuario).toHaveBeenCalledTimes(1);
+
+  // Dos intentos de registro del conductor.
+  expect(registrar).toHaveBeenCalledTimes(2);
+
+  expect(registrar).toHaveBeenLastCalledWith(
+    expect.objectContaining({
+      tenantUserId: pendiente?.tenantUserId
+    })
+  );
+
+  expect(
+    component.seleccionado()?.usuarioVinculado
+  ).toBe(true);
+
+  expect(recuperarPendiente(clave)).toBeNull();
+
+  expect(component.total()).toBe(7);
+
+});
+
+it('PR-02: debe recuperar la operacion al reabrir el formulario', () => {
+
+  const servicio = TestBed.inject(ConductorService);
+
+  const crearUsuario = vi.spyOn(
+    servicio,
+    'crearUsuarioApp'
+  );
+
+  vi.spyOn(
+    servicio,
+    'registrar'
+  ).mockImplementationOnce(() =>
+    throwError(() => ({
+      status: 500
+    }))
+  );
+
+  component.abrirRegistro();
+  component.formulario.patchValue(nuevo);
+
+  component.usuarioApp.patchValue({
+    crear: true,
+    email: 'recuperar@example.com',
+    password: 'ClaveSegura-2026'
+  });
+
+  component.guardar();
+
+  const clave = claveRecuperacion(
+    '',
+    'demo',
+    'demo',
+    nuevo.numeroIdentificacion
+  );
+
+  const pendiente = recuperarPendiente(clave);
+
+  expect(pendiente?.tenantUserId).toBeTruthy();
+
+  // Cerrar el formulario.
+  component.cancelarFormulario();
+
+  // Abrir nuevamente el registro.
+  component.abrirRegistro();
+  component.formulario.patchValue(nuevo);
+
+  component.usuarioApp.patchValue({
+    crear: true,
+    email: 'recuperar@example.com',
+    password: ''
+  });
+
+  expect(
+    component.estadoVinculacionPendiente()
+  ).toBe('pendiente');
+
+  component.guardar();
+
+  expect(crearUsuario).toHaveBeenCalledTimes(1);
+
+  expect(
+    component.seleccionado()?.usuarioVinculado
+  ).toBe(true);
+
+  expect(recuperarPendiente(clave)).toBeNull();
+
+});
+
+it('PR-03: debe recuperar la vinculacion de un conductor existente', () => {
+
+  const servicio = TestBed.inject(ConductorService);
+
+  const crearUsuario = vi.spyOn(
+    servicio,
+    'crearUsuarioApp'
+  );
+
+  const actualizar = vi.spyOn(
+    servicio,
+    'actualizar'
+  ).mockImplementationOnce(() =>
+    throwError(() => ({
+      status: 500
+    }))
+  );
+
+  const conductor = component.conductores()
+    .find(c =>
+      c.nombreCompleto === 'Marta Ospina'
+    )!;
+
+  component.seleccionar(conductor);
+  component.abrirEdicion(true);
+
+  component.usuarioApp.patchValue({
+    crear: true,
+    email: 'marta.recuperacion@example.com',
+    password: 'ClaveSegura-2026'
+  });
+
+  component.guardar();
+
+  const clave = claveRecuperacion(
+    '',
+    'demo',
+    'demo',
+    conductor.numeroIdentificacion!
+  );
+
+  const pendiente = recuperarPendiente(clave);
+
+  expect(pendiente?.conductorId).toBe(conductor.id);
+  expect(pendiente?.tenantUserId).toBeTruthy();
+
+  component.usuarioApp.patchValue({
+    password: ''
+  });
+
+  component.guardar();
+
+  expect(crearUsuario).toHaveBeenCalledTimes(1);
+  expect(actualizar).toHaveBeenCalledTimes(2);
+
+  expect(actualizar).toHaveBeenLastCalledWith(
+    conductor.id,
+    expect.objectContaining({
+      tenantUserId: pendiente?.tenantUserId
+    })
+  );
+
+  expect(
+    component.conductores()
+      .find(c => c.id === conductor.id)
+      ?.usuarioVinculado
+  ).toBe(true);
+
+  // No debe crearse otro conductor.
+  expect(component.total()).toBe(6);
+
+  expect(recuperarPendiente(clave)).toBeNull();
+
+});
+
+it('PR-04: debe bloquear la creacion cuando el resultado es incierto', () => {
+
+  const servicio = TestBed.inject(ConductorService);
+
+  const crearUsuario = vi.spyOn(
+    servicio,
+    'crearUsuarioApp'
+  ).mockImplementationOnce(() =>
+    throwError(() => ({
+      status: 0,
+      message: 'Conexion interrumpida'
+    }))
+  );
+
+  const registrar = vi.spyOn(
+    servicio,
+    'registrar'
+  );
+
+  component.abrirRegistro();
+  component.formulario.patchValue(nuevo);
+
+  component.usuarioApp.patchValue({
+    crear: true,
+    email: 'incierto@example.com',
+    password: 'ClaveSegura-2026'
+  });
+
+  component.guardar();
+
+  const clave = claveRecuperacion(
+    '',
+    'demo',
+    'demo',
+    nuevo.numeroIdentificacion
+  );
+
+  const pendiente = recuperarPendiente(clave);
+
+  expect(pendiente).not.toBeNull();
+
+  expect(pendiente?.tenantUserId).toBeNull();
+
+  expect(
+    component.estadoVinculacionPendiente()
+  ).toBe('incierta');
+
+  fixture.detectChanges();
+
+  const boton = pantalla.querySelector(
+    'button[type="submit"]'
+  ) as HTMLButtonElement;
+
+  expect(boton.disabled).toBe(true);
+
+  // Intentar ejecutar nuevamente el guardado.
+  component.guardar();
+
+  expect(crearUsuario).toHaveBeenCalledTimes(1);
+
+  expect(registrar).not.toHaveBeenCalled();
+
+  expect(component.total()).toBe(6);
+
+});
+
+it('PR-05: debe impedir recuperar una cuenta con un correo diferente', () => {
+
+  const servicio = TestBed.inject(ConductorService);
+
+  const crearUsuario = vi.spyOn(
+    servicio,
+    'crearUsuarioApp'
+  );
+
+  const registrar = vi.spyOn(
+    servicio,
+    'registrar'
+  ).mockImplementationOnce(() =>
+    throwError(() => ({
+      status: 500
+    }))
+  );
+
+  component.abrirRegistro();
+  component.formulario.patchValue(nuevo);
+
+  component.usuarioApp.patchValue({
+    crear: true,
+    email: 'original@example.com',
+    password: 'ClaveSegura-2026'
+  });
+
+  component.guardar();
+
+  // Alterar el correo durante la recuperacion.
+  component.usuarioApp.patchValue({
+    email: 'diferente@example.com'
+  });
+
+  expect(
+    component.estadoVinculacionPendiente()
+  ).toBe('conflicto');
+
+  fixture.detectChanges();
+
+  const boton = pantalla.querySelector(
+    'button[type="submit"]'
+  ) as HTMLButtonElement;
+
+  expect(boton.disabled).toBe(true);
+
+  component.guardar();
+
+  expect(crearUsuario).toHaveBeenCalledTimes(1);
+  expect(registrar).toHaveBeenCalledTimes(1);
+
+  expect(component.error()).toContain(
+    'operación pendiente'
+  );
+
+  expect(component.total()).toBe(6);
+
+});
+
+it('PR-06: debe evitar duplicar un conductor ya registrado', () => {
+
+  const servicio = TestBed.inject(ConductorService);
+
+  const crearUsuario = vi.spyOn(
+    servicio,
+    'crearUsuarioApp'
+  );
+
+  const registroOriginal =
+    servicio.registrar.bind(servicio);
+
+  const registrar = vi.spyOn(
+    servicio,
+    'registrar'
+  ).mockImplementationOnce(datos =>
+
+    registroOriginal(datos).pipe(
+
+      tap(() => {
+        throw new Error(
+          'Respuesta del servidor perdida'
+        );
+      })
+
+    )
+  );
+
+  component.abrirRegistro();
+  component.formulario.patchValue(nuevo);
+
+  component.usuarioApp.patchValue({
+    crear: true,
+    email: 'respuesta.perdida@example.com',
+    password: 'ClaveSegura-2026'
+  });
+
+  component.guardar();
+
+  const clave = claveRecuperacion(
+    '',
+    'demo',
+    'demo',
+    nuevo.numeroIdentificacion
+  );
+
+  expect(
+    recuperarPendiente(clave)?.tenantUserId
+  ).toBeTruthy();
+
+  // Intentar recuperar la operacion.
+  component.usuarioApp.patchValue({
+    password: ''
+  });
+
+  component.guardar();
+
+  // El sistema debe detectar que el
+  // conductor ya aparece vinculado.
+  expect(crearUsuario).toHaveBeenCalledTimes(1);
+
+  expect(registrar).toHaveBeenCalledTimes(1);
+
+  expect(component.error()).toContain(
+    'ya aparece vinculado'
+  );
+
+  // Conservar el registro hasta verificar
+  // a que cuenta corresponde la vinculacion.
+  expect(recuperarPendiente(clave)).not.toBeNull();
+
+});
 
   it('debe paginar la tabla de conductores', () => {
     for (let i = 0; i < 5; i++) {

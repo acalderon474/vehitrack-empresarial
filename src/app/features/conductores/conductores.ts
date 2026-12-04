@@ -1,6 +1,11 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
 import { FormsModule, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { switchMap } from 'rxjs';
+import { switchMap, tap, defer, catchError, throwError } from 'rxjs';
+import { AuthService } from '../../core/services/auth.service';
+
+import { environment } from '../../../environments/environment';
+
+import { claveRecuperacion, guardarPendiente, recuperarPendiente, eliminarPendiente } from '../../core/utils/recuperacion-conductor';
 
 import { CopPipe } from '../../core/pipes/cop.pipe';
 import { ConductorService } from '../../core/services/conductor.service';
@@ -8,11 +13,7 @@ import { apiConfigurada } from '../../core/utils/respuesta-api';
 import { mensajeErrorFlota } from '../../core/utils/mensaje-error-flota';
 import { ESTADOS_MANUALES_CONDUCTOR } from '../../core/mocks/flota-prueba.store';
 
-import type {
-  Conductor,
-  DatosConductor,
-  EstadoConductor,
-} from '../../core/models/conductor';
+import type { Conductor, DatosConductor, EstadoConductor } from '../../core/models/conductor';
 
 type Modo = 'ninguno' | 'registrar' | 'editar';
 
@@ -79,6 +80,7 @@ export class Conductores implements OnInit {
 
   private readonly servicio = inject(ConductorService);
   private readonly fb = inject(NonNullableFormBuilder);
+  private readonly auth = inject(AuthService);
 
   /** Fecha de referencia para las alertas (se puede fijar en pruebas). */
   hoy = new Date();
@@ -207,6 +209,9 @@ export class Conductores implements OnInit {
   }
 
   seleccionar(conductor: Conductor): void {
+    if (this.guardando()) {
+  return;
+}
     this.seleccionadoId.set(conductor.id);
     this.modo.set('ninguno');
     this.limpiarMensajes();
@@ -214,6 +219,9 @@ export class Conductores implements OnInit {
   }
 
   abrirRegistro(): void {
+    if (this.guardando()) {
+  return;
+}
     this.limpiarMensajes();
     this.formulario.reset();
     this.usuarioApp.reset();
@@ -222,6 +230,9 @@ export class Conductores implements OnInit {
 
   /** Abre la edición; con vincular=true marca de una vez la creación del usuario de la app. */
   abrirEdicion(vincular = false): void {
+    if (this.guardando()) {
+  return;
+}
     const c = this.seleccionado();
     if (!c) {
       return;
@@ -248,71 +259,409 @@ export class Conductores implements OnInit {
   }
 
   cancelarFormulario(): void {
+    if (this.guardando()) {
+  return;
+}
     this.modo.set('ninguno');
     this.formulario.reset();
   }
 
   guardar(): void {
-    if (this.formulario.invalid || this.usuarioApp.invalid) {
-      this.formulario.markAllAsTouched();
-      this.usuarioApp.markAllAsTouched();
+
+    // Evitar solicitudes simultáneas.
+    if (
+      this.guardando() ||
+      this.cargando() ||
+      this.modo() === 'ninguno'
+    ) {
       return;
     }
 
-    const datos: DatosConductor = this.formulario.getRawValue();
+    if (this.formulario.invalid) {
+      this.formulario.markAllAsTouched();
+      return;
+    }
+
+    const datos: DatosConductor =
+      this.formulario.getRawValue();
+
+    const usuario = this.usuarioApp.getRawValue();
+    const email = usuario.email.trim().toLowerCase();
+
     const editando = this.modo() === 'editar';
     const actual = this.seleccionado();
 
-    if (editando && actual && this.tieneAsignacionActiva(actual)) {
+    if (editando && !actual) {
+      return;
+    }
+
+    if (
+      editando &&
+      actual &&
+      this.tieneAsignacionActiva(actual)
+    ) {
       this.error.set(MENSAJE_ASIGNACION_ACTIVA);
       return;
     }
 
-    const guardarConductor = (tenantUserId?: string) => {
-      const conVinculo = tenantUserId ? { ...datos, tenantUserId } : datos;
+    // Identificar el contexto de la sesión.
+    const contexto = this.datosDePrueba
+      ? {
+          tenantId: 'demo',
+          usuario: 'demo'
+        }
+      : this.auth.obtenerContexto();
+
+    if (!contexto) {
+      this.error.set(
+        'No se pudo identificar la sesión autenticada.'
+      );
+      return;
+    }
+
+    const conductorId = editando
+      ? actual!.id
+      : null;
+
+    const identificacion =
+      datos.numeroIdentificacion.trim();
+
+    const clave = claveRecuperacion(
+      environment.apiBaseUrl,
+      contexto.tenantId,
+      contexto.usuario,
+      editando && actual?.numeroIdentificacion
+        ? actual.numeroIdentificacion
+        : identificacion
+    );
+
+    this.limpiarMensajes();
+
+    // Recuperar la operación pendiente.
+    let pendiente: ReturnType<typeof recuperarPendiente>;
+
+    try {
+      pendiente = recuperarPendiente(clave);
+    } catch {
+      this.error.set(
+        'No se pudo consultar el registro de recuperación.'
+      );
+      return;
+    }
+
+    // Impedir cambios de identificación durante
+    // la creación o recuperación de una cuenta.
+    if (
+      editando &&
+      (usuario.crear || pendiente) &&
+      actual?.numeroIdentificacion !== identificacion
+    ) {
+      this.error.set(
+        'Conserve la identificación original del conductor ' +
+        'durante la vinculación de la cuenta.'
+      );
+      return;
+    }
+
+    // Comprobar que la cuenta pendiente corresponde
+    // al mismo conductor y correo electrónico.
+    if (
+      pendiente &&
+      (
+        !usuario.crear ||
+        pendiente.email !== email ||
+        pendiente.conductorId !== conductorId
+      )
+    ) {
+      this.error.set(
+        'Existe una operación pendiente. ' +
+        'Utilice el mismo conductor y correo electrónico.'
+      );
+      return;
+    }
+
+    // Bloquear reintentos si no sabemos si la cuenta
+    // fue creada correctamente en el servidor.
+    if (pendiente && !pendiente.tenantUserId) {
+      this.error.set(
+        'No se pudo confirmar la creación de la cuenta. ' +
+        'Verifique su estado antes de crear otra.'
+      );
+      return;
+    }
+
+    // No exigir contraseña para recuperar una
+    // cuenta que ya fue creada.
+    const controlPassword =
+      this.usuarioApp.controls.password;
+
+    controlPassword.setValidators(
+      usuario.crear && !pendiente?.tenantUserId
+        ? [
+            Validators.required,
+            Validators.minLength(LONGITUD_MINIMA_CLAVE)
+          ]
+        : []
+    );
+
+    controlPassword.updateValueAndValidity({
+      emitEvent: false
+    });
+
+    if (this.usuarioApp.invalid) {
+      this.usuarioApp.markAllAsTouched();
+      return;
+    }
+
+    // Conservar la operación original de Diego.
+    const guardarConductor = (
+      tenantUserId?: string,
+      estadoActual?: EstadoConductor
+    ) => {
+
+      const conVinculo = tenantUserId
+        ? { ...datos, tenantUserId }
+        : datos;
+
       return editando && actual
-        // Al editar se conserva la disponibilidad: se cambia desde el perfil.
-        ? this.servicio.actualizar(actual.id, { ...conVinculo, estado: actual.estado })
+        ? this.servicio.actualizar(actual.id, {
+            ...conVinculo,
+            estado: estadoActual ?? actual.estado
+          })
         : this.servicio.registrar(conVinculo);
     };
 
-    const usuario = this.usuarioApp.getRawValue();
-
-    // Si se pidió, primero se crea el usuario de la app y luego se vincula.
-    const operacion$ = usuario.crear
-      ? this.servicio.crearUsuarioApp({
-          email: usuario.email,
-          nombreCompleto: datos.nombreCompleto,
-          password: usuario.password,
-        }).pipe(switchMap(tenantUserId => guardarConductor(tenantUserId)))
-      : guardarConductor();
-
     this.guardando.set(true);
-    this.limpiarMensajes();
+
+    const operacion$ = defer(() => {
+
+      // CASO 1: recuperar una cuenta existente.
+      if (pendiente?.tenantUserId) {
+
+        const tenantUserId = pendiente.tenantUserId;
+
+        return this.servicio.listar().pipe(
+
+          switchMap(lista => {
+
+            const encontrados = lista.filter(c =>
+              c.numeroIdentificacion === identificacion
+            );
+
+            if (
+              encontrados.length > 1 ||
+              (
+                !editando &&
+                lista.some(c => !c.numeroIdentificacion)
+              )
+            ) {
+              throw new Error(
+                'No se pudo verificar de forma segura ' +
+                'el estado del conductor.'
+              );
+            }
+
+            const existente = editando
+              ? lista.find(c => c.id === conductorId)
+              : encontrados[0];
+
+            // No sobrescribir una vinculación existente.
+            if (existente?.usuarioVinculado === true) {
+              throw new Error(
+                'El conductor ya aparece vinculado. ' +
+                'Verifique la cuenta asociada.'
+              );
+            }
+
+            // Recuperar la vinculación de un
+            // conductor previamente registrado.
+            if (editando) {
+
+              if (
+                !existente ||
+                existente.numeroIdentificacion !== identificacion ||
+                this.tieneAsignacionActiva(existente) ||
+                existente.usuarioVinculado !== false
+              ) {
+                throw new Error(
+                  'No se puede recuperar la vinculación ' +
+                  'del conductor en su estado actual.'
+                );
+              }
+
+              return guardarConductor(
+                tenantUserId,
+                existente.estado
+              );
+            }
+
+            // Evitar duplicar registros de conductores.
+            if (existente) {
+              throw new Error(
+                'El conductor ya existe. ' +
+                'Verifique su registro antes de continuar.'
+              );
+            }
+
+            // Reintentar utilizando la cuenta existente.
+            return guardarConductor(tenantUserId);
+          })
+        );
+      }
+
+      // CASO 2: guardar sin crear una cuenta.
+      if (!usuario.crear) {
+        return guardarConductor();
+      }
+
+      if (editando && actual?.usuarioVinculado !== false) {
+        throw new Error(
+          'No se pudo confirmar que el conductor ' +
+          'esté disponible para una nueva vinculación.'
+        );
+      }
+
+      // CASO 3: crear una cuenta nueva.
+      // Registrar el inicio antes de enviar la solicitud.
+      guardarPendiente(clave, {
+        email,
+        conductorId,
+        tenantUserId: null
+      });
+
+      return this.servicio.crearUsuarioApp({
+        email,
+        nombreCompleto: datos.nombreCompleto,
+        password: usuario.password
+      }).pipe(
+
+        catchError(fallo => {
+
+          const status = fallo?.status;
+
+          // Limpiar ante rechazos explícitos de la API.
+          // Conservar ante resultados inciertos.
+          if (
+            [400, 401, 403, 409, 422].includes(status)
+          ) {
+            eliminarPendiente(clave);
+          }
+
+          return throwError(() => fallo);
+        }),
+
+        // Almacenar el identificador inmediatamente
+        // después de crear la cuenta.
+        tap(tenantUserId => {
+
+          guardarPendiente(clave, {
+            email,
+            conductorId,
+            tenantUserId
+          });
+        }),
+
+        // Ejecutar el registro y la vinculación.
+        switchMap(tenantUserId =>
+          guardarConductor(tenantUserId)
+        )
+      );
+
+    }).pipe(
+
+      tap(conductor => {
+
+        // Eliminar el registro temporal únicamente
+        // cuando se confirme la vinculación.
+        if (usuario.crear || pendiente) {
+
+          if (conductor.usuarioVinculado !== true) {
+            throw new Error(
+              'No se pudo confirmar la vinculación.'
+            );
+          }
+
+          eliminarPendiente(clave);
+        }
+      })
+    );
 
     operacion$.subscribe({
+
       next: conductor => {
+
         this.guardando.set(false);
         this.modo.set('ninguno');
-        this.aviso.set(editando
-          ? `Conductor ${conductor.nombreCompleto} actualizado.`
-          : `Conductor ${conductor.nombreCompleto} registrado.`);
+        this.usuarioApp.reset();
+
+        this.aviso.set(
+          editando
+            ? `Conductor ${conductor.nombreCompleto} actualizado.`
+            : `Conductor ${conductor.nombreCompleto} registrado.`
+        );
+
         this.cargar(conductor.id);
       },
+
       error: fallo => {
+
         this.guardando.set(false);
-        this.error.set(mensajeErrorFlota(
-          fallo,
-          editando ? 'actualizar conductores' : 'registrar conductores',
-          usuario.crear
-            ? 'Ya existe un usuario con ese correo o un conductor con esa identificación.'
-            : 'Ya existe un conductor con esa identificación o licencia.',
-        ));
-      },
+
+        let recuperable;
+
+        try {
+          recuperable = recuperarPendiente(clave);
+        } catch {
+          this.error.set(
+            'No se pudo consultar la operación pendiente. ' +
+            'No vuelva a crear la cuenta sin verificar su estado.'
+          );
+          return;
+        }
+
+        if (recuperable?.tenantUserId) {
+
+          controlPassword.clearValidators();
+          controlPassword.reset('');
+
+          this.error.set(
+            fallo instanceof Error && !('status' in fallo)
+              ? fallo.message +
+                ' La cuenta creada se conserva para su recuperación.'
+              : 'La cuenta fue creada, pero la vinculación ' +
+                'no pudo confirmarse. Reintente con el mismo ' +
+                'conductor y correo electrónico.'
+          );
+
+        } else if (recuperable) {
+
+          this.error.set(
+            'El resultado de la creación de la cuenta es incierto. ' +
+            'Verifique su estado antes de repetir la operación.'
+          );
+
+        } else {
+
+          this.error.set(
+            mensajeErrorFlota(
+              fallo,
+              editando
+                ? 'actualizar conductores'
+                : 'registrar conductores',
+              usuario.crear
+                ? 'Ya existe un usuario con ese correo o un conductor con esa identificación.'
+                : 'Ya existe un conductor con esa identificación o licencia.'
+            )
+          );
+        }
+      }
     });
   }
 
   cambiarDisponibilidad(): void {
+    if (this.guardando()) {
+  return;
+}
     const c = this.seleccionado();
     if (!c || this.nuevoEstado === c.estado) {
       return;
@@ -354,6 +703,73 @@ export class Conductores implements OnInit {
 
   irAPagina(pagina: number): void {
     this.pagina.set(Math.min(Math.max(1, pagina), this.totalPaginas()));
+  }
+
+  estadoVinculacionPendiente():
+  'ninguna' | 'pendiente' | 'incierta' | 'conflicto' {
+
+    const contexto = this.datosDePrueba
+      ? {
+          tenantId: 'demo',
+          usuario: 'demo'
+        }
+      : this.auth.obtenerContexto();
+
+    if (!contexto) {
+      return 'ninguna';
+    }
+
+    const datos = this.formulario.getRawValue();
+    const usuario = this.usuarioApp.getRawValue();
+
+    const editando = this.modo() === 'editar';
+    const actual = this.seleccionado();
+
+    const identificacion = editando &&
+      actual?.numeroIdentificacion
+        ? actual.numeroIdentificacion
+        : datos.numeroIdentificacion.trim();
+
+    if (!identificacion) {
+      return 'ninguna';
+    }
+
+    const clave = claveRecuperacion(
+      environment.apiBaseUrl,
+      contexto.tenantId,
+      contexto.usuario,
+      identificacion
+    );
+
+    try {
+
+      const pendiente = recuperarPendiente(clave);
+
+      if (!pendiente) {
+        return 'ninguna';
+      }
+
+      if (
+        pendiente.email !==
+          usuario.email.trim().toLowerCase() ||
+        pendiente.conductorId !==
+          (editando ? actual?.id : null) ||
+        (
+          editando &&
+          actual?.numeroIdentificacion !==
+            datos.numeroIdentificacion.trim()
+        )
+      ) {
+        return 'conflicto';
+      }
+
+      return pendiente.tenantUserId
+        ? 'pendiente'
+        : 'incierta';
+
+    } catch {
+      return 'conflicto';
+    }
   }
 
   usuarioInvalido(campo: 'email' | 'password'): boolean {
