@@ -141,11 +141,11 @@ it('consume correctamente los contratos VT-004 y VT-005 de la API v2', async () 
   });
 
   const trips = http.expectOne(
-  'https://api.test.local/track/api/v2/enterprise/trips'
+  'https://api.test.local/track/api/v2/enterprise/trips?pagina=1&limite=100'
 );
 
 const rentabilidad = http.expectOne(
-  `https://api.test.local/track/api/v2/enterprise/reports/profitability?desde=${componente.desde}&hasta=${componente.hasta}`
+  `https://api.test.local/track/api/v2/enterprise/reports/profitability?desde=${componente.desde}&hasta=${componente.hasta}&pagina=1&limite=100`
 );
 
 expect(trips.request.method).toBe('GET');

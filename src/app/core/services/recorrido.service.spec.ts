@@ -60,7 +60,7 @@ describe('RecorridoService', () => {
 
             service.listar().subscribe(lista => respuesta = lista);
 
-            const req = httpMock.expectOne(`${apiUrl}/enterprise/trips`);
+            const req = httpMock.expectOne(`${apiUrl}/enterprise/trips?pagina=1&limite=100`);
             expect(req.request.method).toBe('GET');
 
             req.flush({

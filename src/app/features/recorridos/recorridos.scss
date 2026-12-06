@@ -66,6 +66,10 @@ table {
 
   td { padding: 12px; border-bottom: 1px solid #eef2f7; white-space: nowrap; }
 
+  // Las direcciones reales pueden ser largas: se recortan para que
+  // el estado y el margen sigan visibles; el texto completo va en el título.
+  td.ruta { max-width: 280px; overflow: hidden; text-overflow: ellipsis; }
+
   tbody tr { cursor: pointer; }
   tbody tr:hover { background: #f8fbff; }
   tbody tr:focus-visible { outline: 2px solid #93c5fd; outline-offset: -2px; }

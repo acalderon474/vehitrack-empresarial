@@ -11,9 +11,10 @@ import {
 
 import {
     apiConfigurada,
-    extraerDatos,
-    extraerLista
+    extraerDatos
 } from '../utils/respuesta-api';
+
+import { consultarTodasLasPaginas } from '../utils/paginacion';
 
 import type {
     DatosCierreRecorrido,
@@ -43,16 +44,17 @@ export class RecorridoService {
     private readonly datosPrueba = inject(RecorridosPruebaStore);
 
     /**
-     * Consulta los recorridos en curso y cerrados.
-     * Endpoint propuesto: GET /enterprise/trips
+     * Consulta los recorridos en curso y cerrados,
+     * recorriendo todas las páginas de la API.
+     * GET /enterprise/trips?pagina=N&limite=100
      */
     listar(): Observable<RecorridoSeguimiento[]> {
 
         const fuente$: Observable<RecorridoSeguimientoDto[]> =
             apiConfigurada()
-                ? this.api.get<unknown>('enterprise/trips').pipe(
-                    map(respuesta =>
-                        extraerLista<RecorridoSeguimientoDto>(respuesta)
+                ? consultarTodasLasPaginas<RecorridoSeguimientoDto>((pagina, limite) =>
+                    this.api.get<unknown>(
+                        `enterprise/trips?pagina=${pagina}&limite=${limite}`
                     )
                 )
                 : defer(() => of(this.datosPrueba.listar()));
