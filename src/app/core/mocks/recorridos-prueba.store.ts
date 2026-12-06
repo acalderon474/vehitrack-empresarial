@@ -265,8 +265,16 @@ export class RecorridosPruebaStore {
             recorridos: cerrados.map(r => ({
                 codigo: r.codigo,
                 placa: r.placa,
+                vehiculo_id: r.vehiculo_id,
+                conductor_id: r.conductor_id,
+                conductor: r.conductor_nombre,
+                tarifa_pactada: r.tarifa_pactada,
+                costo_estimado: r.costo_estimado,
+                costo_real: r.costo_real ?? 0,
+                desviacion_costos: r.desviacion_costos ?? 0,
                 margen_estimado: r.margen_estimado,
-                margen_real: r.margen_real ?? 0
+                margen_real: r.margen_real ?? 0,
+                fecha_cierre: r.fecha_fin
             }))
         };
     }

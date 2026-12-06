@@ -80,7 +80,7 @@ describe('ReporteService', () => {
         });
 
         const req = httpMock.expectOne(
-            `${endpoint}?desde=2026-11-01&hasta=2026-11-30`
+            `${endpoint}?desde=2026-11-01&hasta=2026-11-30&pagina=1&limite=100`
         );
 
         expect(req.request.method).toBe('GET');
@@ -99,7 +99,7 @@ describe('ReporteService', () => {
         }).subscribe();
 
         const req = httpMock.expectOne(
-            `${endpoint}?desde=2026-11-01&hasta=2026-11-30&vehiculo_id=V001`
+            `${endpoint}?desde=2026-11-01&hasta=2026-11-30&vehiculo_id=V001&pagina=1&limite=100`
         );
 
         expect(req.request.method).toBe('GET');
@@ -124,7 +124,7 @@ describe('ReporteService', () => {
         }).subscribe();
 
         const req = httpMock.expectOne(
-            `${endpoint}?desde=2026-11-01&hasta=2026-11-30&conductor_id=C001`
+            `${endpoint}?desde=2026-11-01&hasta=2026-11-30&conductor_id=C001&pagina=1&limite=100`
         );
 
         expect(req.request.method).toBe('GET');
@@ -150,7 +150,7 @@ describe('ReporteService', () => {
         }).subscribe();
 
         const req = httpMock.expectOne(
-            `${endpoint}?desde=2026-11-01&hasta=2026-11-30&vehiculo_id=V001&conductor_id=C001`
+            `${endpoint}?desde=2026-11-01&hasta=2026-11-30&vehiculo_id=V001&conductor_id=C001&pagina=1&limite=100`
         );
 
         expect(req.request.method).toBe('GET');
@@ -185,7 +185,7 @@ describe('ReporteService', () => {
             hasta: '2026-11-30'
         }).subscribe(datos => respuesta = datos);
 
-        httpMock.expectOne(`${endpoint}?desde=2026-11-01&hasta=2026-11-30`)
+        httpMock.expectOne(`${endpoint}?desde=2026-11-01&hasta=2026-11-30&pagina=1&limite=100`)
             .flush({ errors: [], data: reporte });
 
         expect(respuesta).toEqual(reporte);
@@ -221,7 +221,7 @@ describe('ReporteService', () => {
         });
 
         const req = httpMock.expectOne(
-            `${endpoint}?desde=2026-11-01&hasta=2026-11-30`
+            `${endpoint}?desde=2026-11-01&hasta=2026-11-30&pagina=1&limite=100`
         );
 
         req.flush(
@@ -233,6 +233,32 @@ describe('ReporteService', () => {
         );
 
         expect(codigoError).toBe(500);
+    });
+
+    it('debe pedir todas las páginas del reporte y conservar el resumen del período', () => {
+
+        const fila = (i: number) => ({
+            solicitud_id: `sol-${i}`, placa: 'KLA-452', conductor: 'Carlos Pérez',
+            margen_estimado: 100, margen_real: 90
+        });
+        const resumen = { tarifa_total: 1, costo_estimado_total: 1, costo_real_total: 1, desviacion: 0 };
+
+        let resultado: ReporteRentabilidadDto | undefined;
+        service.obtenerRentabilidad({ desde: '2026-12-01', hasta: '2026-12-31' })
+            .subscribe(r => resultado = r);
+
+        httpMock.expectOne(`${endpoint}?desde=2026-12-01&hasta=2026-12-31&pagina=1&limite=100`).flush({
+            errors: [],
+            data: { resumen, recorridos: Array.from({ length: 100 }, (_, i) => fila(i)), total: 130, pagina: 1, limite: 100 }
+        });
+        httpMock.expectOne(`${endpoint}?desde=2026-12-01&hasta=2026-12-31&pagina=2&limite=100`).flush({
+            errors: [],
+            data: { resumen, recorridos: Array.from({ length: 30 }, (_, i) => fila(100 + i)), total: 130, pagina: 2, limite: 100 }
+        });
+
+        expect(resultado?.recorridos.length).toBe(130);
+        expect(resultado?.recorridos[129].solicitud_id).toBe('sol-129');
+        expect(resultado?.resumen).toEqual(resumen);
     });
 
 });

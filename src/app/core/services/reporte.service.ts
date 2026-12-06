@@ -1,10 +1,11 @@
 
 import { Injectable, inject } from '@angular/core';
-import { Observable, defer, map, of } from 'rxjs';
+import { Observable, defer, forkJoin, map, of, switchMap } from 'rxjs';
 
 import { ApiService } from './api.service';
 import { RecorridosPruebaStore } from '../mocks/recorridos-prueba.store';
 import { apiConfigurada, extraerDatos } from '../utils/respuesta-api';
+import { LIMITE_POR_PAGINA } from '../utils/paginacion';
 
 import type {
     FiltrosReporteDto,
@@ -62,12 +63,40 @@ export class ReporteService {
             return defer(() => of(this.datosPrueba.reporte(filtros)));
         }
 
-        return this.api.get<unknown>(
-            `enterprise/reports/profitability?${parametros.toString()}`
-        ).pipe(
-            map(respuesta =>
-                extraerDatos<ReporteRentabilidadDto>(respuesta)
-            )
+        const pagina = (numero: number) => {
+            const consulta = new URLSearchParams(parametros);
+            consulta.set('pagina', String(numero));
+            consulta.set('limite', String(LIMITE_POR_PAGINA));
+
+            return this.api.get<unknown>(
+                `enterprise/reports/profitability?${consulta.toString()}`
+            ).pipe(
+                map(respuesta => extraerDatos<ReporteRentabilidadDto>(respuesta))
+            );
+        };
+
+        // El resumen cubre todo el período; los recorridos llegan paginados.
+        return pagina(1).pipe(
+            switchMap(primera => {
+                const recibidos = primera.recorridos?.length ?? 0;
+                const total = primera.total ?? recibidos;
+                const paginas = Math.ceil(total / LIMITE_POR_PAGINA);
+
+                if (paginas <= 1 || recibidos === 0) {
+                    return of(primera);
+                }
+
+                const restantes = Array.from({ length: paginas - 1 }, (_, i) => pagina(i + 2));
+
+                return forkJoin(restantes).pipe(
+                    map(siguientes => ({
+                        ...primera,
+                        recorridos: primera.recorridos.concat(
+                            ...siguientes.map(s => s.recorridos ?? [])
+                        ),
+                    }))
+                );
+            })
         );
     }
 }

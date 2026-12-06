@@ -151,6 +151,19 @@ describe('Reportes', () => {
   });
 });
 
+describe('Código del servicio en el reporte', () => {
+
+  it('debe usar el código si viene y, si no, armarlo con la solicitud', () => {
+    const componente = Object.create(Reportes.prototype) as Reportes;
+
+    expect(componente.codigoServicio({ codigo: 'R-7825', placa: 'X', margen_estimado: 0, margen_real: 0 }))
+      .toBe('R-7825');
+    expect(componente.codigoServicio({ solicitud_id: 'e7352511-12ab-4932', placa: 'X', margen_estimado: 0, margen_real: 0 }))
+      .toBe('SOL-E7352511');
+    expect(componente.codigoServicio({ placa: 'X', margen_estimado: 0, margen_real: 0 })).toBe('—');
+  });
+});
+
 describe('Fechas del reporte', () => {
 
   it('debe formatear fechas ISO como día/mes/año', () => {
