@@ -3,6 +3,8 @@ import { provideHttpClient } from '@angular/common/http';
 
 import { Vehiculos, normalizarPlaca } from './vehiculos';
 import { environment } from '../../../environments/environment';
+import { vi } from 'vitest';
+import { VehiculoService } from '../../core/services/vehiculo.service';
 
 describe('Vehiculos', () => {
   let component: Vehiculos;
@@ -186,6 +188,193 @@ describe('Vehiculos', () => {
 
     expect(pantalla.querySelector('.cambio-estado')).toBeNull();
     expect(texto()).toContain('Vuelve a quedar disponible cuando se registre el cierre del recorrido');
+  });
+
+  it('debe registrar un vehículo con ubicación manual', () => {
+
+    component.abrirRegistro();
+
+    component.formulario.patchValue({
+      placa: 'UBI-123',
+      latitud: 10.9878,
+      longitud: -74.7889
+    });
+
+    component.guardar();
+    fixture.detectChanges();
+
+    expect(component.total()).toBe(7);
+
+    expect(component.seleccionado()?.ubicacion)
+      .toMatchObject({
+        latitud: 10.9878,
+        longitud: -74.7889,
+        fuente: 'manual'
+      });
+
+    expect(texto()).toContain('Fuente de ubicación');
+    expect(texto()).toContain('10.9878');
+    expect(texto()).toContain('Manual');
+  });
+
+  it('debe admitir coordenadas iguales a cero', () => {
+
+    component.abrirRegistro();
+
+    component.formulario.patchValue({
+      placa: 'UBI-124',
+      latitud: 0,
+      longitud: 0
+    });
+
+    component.guardar();
+
+    expect(component.seleccionado()?.ubicacion)
+      .toMatchObject({
+        latitud: 0,
+        longitud: 0
+      });
+  });
+
+  it('debe impedir el guardado con coordenadas incompletas o inválidas', () => {
+
+    component.abrirRegistro();
+
+    component.formulario.patchValue({
+      placa: 'UBI-125',
+      latitud: 10.9878,
+      longitud: null
+    });
+
+    component.guardar();
+
+    expect(component.total()).toBe(6);
+    expect(component.formulario.hasError('ubicacionIncompleta'))
+      .toBe(true);
+
+    component.formulario.patchValue({
+      latitud: 91,
+      longitud: -74.7889
+    });
+
+    component.guardar();
+
+    expect(component.total()).toBe(6);
+    expect(component.formulario.hasError('coordenadasInvalidas'))
+      .toBe(true);
+
+    component.formulario.patchValue({
+      latitud: 10.9878,
+      longitud: -181
+    });
+
+    component.guardar();
+
+    expect(component.total()).toBe(6);
+    expect(component.formulario.hasError('coordenadasInvalidas'))
+      .toBe(true);
+  });
+
+  it('debe recuperar las coordenadas al editar y no reenviarlas si no cambian', () => {
+
+    component.abrirRegistro();
+
+    component.formulario.patchValue({
+      placa: 'UBI-126',
+      latitud: 10.9878,
+      longitud: -74.7889
+    });
+
+    component.guardar();
+
+    const anterior = component.seleccionado()?.ubicacion;
+
+    const actualizar = vi.spyOn(
+      TestBed.inject(VehiculoService),
+      'actualizar'
+    );
+
+    try {
+      component.abrirEdicion();
+
+      expect(component.formulario.controls.latitud.value)
+        .toBe(10.9878);
+
+      expect(component.formulario.controls.longitud.value)
+        .toBe(-74.7889);
+
+      component.formulario.patchValue({
+        capacidadPasajeros: 12
+      });
+
+      component.guardar();
+
+      expect(actualizar).toHaveBeenCalledTimes(1);
+
+      expect(actualizar.mock.calls[0][1])
+        .not.toHaveProperty('ubicacion');
+
+      expect(component.seleccionado()?.ubicacion)
+        .toEqual(anterior);
+    } finally {
+      actualizar.mockRestore();
+    }
+  });
+
+  it('debe actualizar la ubicación cuando cambian las coordenadas', () => {
+
+    component.abrirRegistro();
+
+    component.formulario.patchValue({
+      placa: 'UBI-127',
+      latitud: 10.9878,
+      longitud: -74.7889
+    });
+
+    component.guardar();
+
+    component.abrirEdicion();
+
+    component.formulario.patchValue({
+      latitud: 10.95,
+      longitud: -74.81
+    });
+
+    component.guardar();
+
+    expect(component.seleccionado()?.ubicacion)
+      .toMatchObject({
+        latitud: 10.95,
+        longitud: -74.81,
+        fuente: 'manual'
+      });
+  });
+
+  it('debe conservar la ubicación al dejar ambos campos vacíos durante la edición', () => {
+
+    component.abrirRegistro();
+
+    component.formulario.patchValue({
+      placa: 'UBI-128',
+      latitud: 10.9878,
+      longitud: -74.7889
+    });
+
+    component.guardar();
+
+    const anterior = component.seleccionado()?.ubicacion;
+
+    component.abrirEdicion();
+
+    component.formulario.patchValue({
+      latitud: null,
+      longitud: null
+    });
+
+    component.guardar();
+
+    expect(component.seleccionado()?.ubicacion)
+      .toEqual(anterior);
   });
 });
 

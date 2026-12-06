@@ -1,5 +1,6 @@
 import { Component, OnInit, computed, inject, signal } from '@angular/core';
-import { FormsModule, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import { FormsModule, FormControl, NonNullableFormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
+import type { AbstractControl, ValidationErrors } from '@angular/forms';
 
 import { CopPipe } from '../../core/pipes/cop.pipe';
 import { VehiculoService } from '../../core/services/vehiculo.service';
@@ -59,6 +60,38 @@ export function normalizarPlaca(placa: string): string {
 
 function enServicio(estado: string): boolean {
   return estado === 'en_servicio' || estado === 'ocupado';
+}
+
+/** Valida que las coordenadas sean opcionales, completas y válidas. */
+export function validarUbicacionVehiculo(
+  control: AbstractControl
+): ValidationErrors | null {
+
+  const latitud = control.get('latitud')?.value;
+  const longitud = control.get('longitud')?.value;
+
+  // La ubicación es opcional.
+  if (latitud == null && longitud == null) {
+    return null;
+  }
+
+  // Las coordenadas deben proporcionarse juntas.
+  if (latitud == null || longitud == null) {
+    return { ubicacionIncompleta: true };
+  }
+
+  if (
+    !Number.isFinite(latitud) ||
+    !Number.isFinite(longitud) ||
+    latitud < -90 ||
+    latitud > 90 ||
+    longitud < -180 ||
+    longitud > 180
+  ) {
+    return { coordenadasInvalidas: true };
+  }
+
+  return null;
 }
 
 @Component({
@@ -151,12 +184,41 @@ export class Vehiculos implements OnInit {
     tipo: ['van' as TipoVehiculo, Validators.required],
     marca: [''],
     modelo: [''],
-    anioModelo: [null as number | null, [Validators.min(1990), Validators.max(this.anioMaximo)]],
-    capacidadPasajeros: [15, [Validators.required, Validators.min(1), Validators.max(80)]],
-    rendimientoKmGal: [30, [Validators.required, Validators.min(1)]],
-    costoOperativoPorKm: [850, [Validators.required, Validators.min(0)]],
-    costoDespacho: [45000, [Validators.required, Validators.min(0)]],
+    anioModelo: [null as number | null, [
+      Validators.min(1990),
+      Validators.max(this.anioMaximo)
+    ]],
+    capacidadPasajeros: [15, [
+      Validators.required,
+      Validators.min(1),
+      Validators.max(80)
+    ]],
+    rendimientoKmGal: [30, [
+      Validators.required,
+      Validators.min(1)
+    ]],
+    costoOperativoPorKm: [850, [
+      Validators.required,
+      Validators.min(0)
+    ]],
+    costoDespacho: [45000, [
+      Validators.required,
+      Validators.min(0)
+    ]],
     estado: ['disponible' as EstadoVehiculo, Validators.required],
+
+    latitud: new FormControl<number | null>(null, [
+      Validators.min(-90),
+      Validators.max(90)
+    ]),
+
+    longitud: new FormControl<number | null>(null, [
+      Validators.min(-180),
+      Validators.max(180)
+    ])
+
+  }, {
+    validators: validarUbicacionVehiculo
   });
 
   ngOnInit(): void {
@@ -218,6 +280,8 @@ export class Vehiculos implements OnInit {
       costoOperativoPorKm: v.costoOperativoPorKm ?? 0,
       costoDespacho: v.costoDespacho ?? 0,
       estado: v.estado,
+      latitud: v.ubicacion?.latitud ?? null,
+      longitud: v.ubicacion?.longitud ?? null,
     });
     this.modo.set('editar');
   }
@@ -233,10 +297,39 @@ export class Vehiculos implements OnInit {
       return;
     }
 
-    const valores = this.formulario.getRawValue();
-    const datos: DatosVehiculo = { ...valores, placa: normalizarPlaca(valores.placa) };
+    const {
+      latitud,
+      longitud,
+      ...valores
+    } = this.formulario.getRawValue();
+
+    const datos: DatosVehiculo = {
+      ...valores,
+      placa: normalizarPlaca(valores.placa)
+    };
+
     const editando = this.modo() === 'editar';
     const actual = this.seleccionado();
+
+    const ubicacionAnterior = editando
+      ? actual?.ubicacion
+      : undefined;
+
+    // Solo enviar la ubicación si es nueva o ha cambiado.
+    if (
+      latitud != null &&
+      longitud != null &&
+      (
+        !ubicacionAnterior ||
+        latitud !== ubicacionAnterior.latitud ||
+        longitud !== ubicacionAnterior.longitud
+      )
+    ) {
+      datos.ubicacion = {
+        latitud,
+        longitud
+      };
+    }
 
     if (editando && actual && this.tieneAsignacionActiva(actual)) {
       this.error.set(MENSAJE_ASIGNACION_ACTIVA);
