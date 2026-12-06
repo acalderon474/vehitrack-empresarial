@@ -59,23 +59,53 @@ export class FlotaPruebaStore {
     }
 
     registrarVehiculo(dto: RegistroVehiculoDto): VehiculoDto {
+
         this.validarPlacaUnica(dto.placa);
 
+        const { ubicacion, ...datos } = dto;
+
         const nuevo: VehiculoDto = {
-            ...dto,
+            ...datos,
             id: `veh-${++this.secuencia}`,
             fecha_creacion: new Date().toISOString(),
         };
 
+        if (ubicacion != null) {
+            nuevo.ubicacion = {
+                ...ubicacion,
+                recorded_at: ubicacion.recorded_at
+                    ?? new Date().toISOString(),
+                fuente: 'manual'
+            };
+        }
+
         this.vehiculos.push(nuevo);
+
         return structuredClone(nuevo);
     }
 
-    actualizarVehiculo(id: string, dto: RegistroVehiculoDto): VehiculoDto {
+    actualizarVehiculo(
+        id: string,
+        dto: RegistroVehiculoDto
+    ): VehiculoDto {
+
         const actual = this.buscarVehiculo(id);
+
         this.validarPlacaUnica(dto.placa, id);
 
-        Object.assign(actual, dto);
+        const { ubicacion, ...datos } = dto;
+
+        Object.assign(actual, datos);
+
+        if (ubicacion != null) {
+            actual.ubicacion = {
+                ...ubicacion,
+                recorded_at: ubicacion.recorded_at
+                    ?? new Date().toISOString(),
+                fuente: 'manual'
+            };
+        }
+
         return structuredClone(actual);
     }
 

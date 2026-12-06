@@ -81,4 +81,73 @@ describe('Adaptador de Vehículos · registro y respuesta de la API v2', () => {
 
     });
 
+it('no debe enviar ubicación cuando no se proporciona', () => {
+
+    const cuerpo = vehiculoARegistroDto(datos);
+
+    expect(cuerpo).not.toHaveProperty('ubicacion');
+});
+
+it('debe enviar las coordenadas manuales en el contrato POST/PUT', () => {
+
+    const cuerpo = vehiculoARegistroDto({
+        ...datos,
+        ubicacion: {
+            latitud: 10.9878,
+            longitud: -74.7889
+        }
+    });
+
+    expect(cuerpo.ubicacion).toEqual({
+        lat: 10.9878,
+        lon: -74.7889
+    });
+});
+
+it('debe enviar metadatos opcionales sin incluir la fuente', () => {
+
+    const ubicacion = {
+        latitud: 10.95,
+        longitud: -74.81,
+        precisionMetros: 25,
+        fechaRegistro: '2026-12-06T11:54:37-05:00',
+        fuente: 'manual'
+    };
+
+    const cuerpo = vehiculoARegistroDto({
+        ...datos,
+        ubicacion
+    });
+
+    expect(cuerpo.ubicacion).toEqual({
+        lat: 10.95,
+        lon: -74.81,
+        accuracy_m: 25,
+        recorded_at: '2026-12-06T11:54:37-05:00'
+    });
+
+    expect(cuerpo.ubicacion)
+        .not.toHaveProperty('fuente');
+});
+
+it('debe rechazar coordenadas fuera de rango o no finitas', () => {
+
+    const ubicacionesInvalidas = [
+        { latitud: 91, longitud: -74.7889 },
+        { latitud: -91, longitud: -74.7889 },
+        { latitud: 10.9878, longitud: 181 },
+        { latitud: 10.9878, longitud: -181 },
+        { latitud: NaN, longitud: -74.7889 },
+        { latitud: 10.9878, longitud: Infinity }
+    ];
+
+    for (const ubicacion of ubicacionesInvalidas) {
+
+        expect(() => vehiculoARegistroDto({
+            ...datos,
+            ubicacion
+        })).toThrow(RangeError);
+    }
+});
+
 });
