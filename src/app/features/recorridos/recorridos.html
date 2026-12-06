@@ -62,7 +62,7 @@
                 [attr.aria-selected]="recorrido.id === seleccionadoId()">
                 <td>{{ recorrido.codigo }}</td>
                 <td>{{ recorrido.solicitudCodigo }}</td>
-                <td>{{ recorrido.origen }} → {{ recorrido.destino }}</td>
+                <td class="ruta" [attr.title]="recorrido.origen + ' → ' + recorrido.destino">{{ recorrido.origen }} → {{ recorrido.destino }}</td>
                 <td>{{ recorrido.placa }}</td>
                 <td>{{ recorrido.conductorNombre }} <span class="codigo">({{ recorrido.conductorCodigo }})</span></td>
                 <td>
