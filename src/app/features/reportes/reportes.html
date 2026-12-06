@@ -121,8 +121,10 @@
           <table>
             <thead>
               <tr>
-                <th scope="col">Recorrido</th>
+                <th scope="col">Servicio</th>
+                <th scope="col">Cierre</th>
                 <th scope="col">Vehículo</th>
+                <th scope="col">Conductor</th>
                 <th scope="col">Margen previsto</th>
                 <th scope="col">Margen registrado</th>
                 <th scope="col">Diferencia</th>
@@ -130,10 +132,12 @@
               </tr>
             </thead>
             <tbody>
-              @for (r of recorridos(); track r.codigo) {
+              @for (r of recorridos(); track $index) {
                 <tr>
-                  <td>{{ r.codigo }}</td>
+                  <td>{{ codigoServicio(r) }}</td>
+                  <td>{{ r.fecha_cierre ? formatearFecha(r.fecha_cierre.slice(0, 10)) : '—' }}</td>
                   <td>{{ r.placa }}</td>
+                  <td>{{ r.conductor || '—' }}</td>
                   <td>{{ r.margen_estimado | cop }}</td>
                   <td>{{ r.margen_real | cop }}</td>
                   <td>

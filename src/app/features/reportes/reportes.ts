@@ -7,7 +7,11 @@ import { ReporteService } from '../../core/services/reporte.service';
 import { PERIODO_DATOS_PRUEBA } from '../../core/mocks/recorridos-prueba.store';
 import { apiConfigurada } from '../../core/utils/respuesta-api';
 
-import type { FiltrosReporteDto, ReporteRentabilidadDto } from '../../core/dto/reporte.dto';
+import type {
+  FiltrosReporteDto,
+  RecorridoRentabilidadDto,
+  ReporteRentabilidadDto,
+} from '../../core/dto/reporte.dto';
 
 interface MargenPorVehiculo {
   placa: string;
@@ -194,6 +198,17 @@ export class Reportes implements OnInit {
     this.vehiculoId = '';
     this.conductorId = '';
     this.consultar();
+  }
+
+  /**
+   * Código visible del servicio. La API v2 no envía "codigo" en el reporte:
+   * se arma con la solicitud, igual que en Recorridos (SOL-E7352511).
+   */
+  codigoServicio(r: RecorridoRentabilidadDto): string {
+    if (r.codigo) {
+      return r.codigo;
+    }
+    return r.solicitud_id ? `SOL-${r.solicitud_id.slice(0, 8).toUpperCase()}` : '—';
   }
 
   diferencia(margenEstimado: number, margenReal: number): number {
