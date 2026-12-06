@@ -88,6 +88,104 @@ describe('AlternativaVehiculo', () => {
     expect(raiz().querySelector('.margen.negativo')).not.toBeNull();
   });
 
+
+it('PR-ASG-11: no debe mostrar valores nulos como cero', () => {
+
+    crear({
+        ...base,
+
+        kmVacios: null,
+        kmTotalesEstimados: null,
+
+        costoEstimado: null,
+        margenProyectado: null,
+        porcentajeMargen: null,
+
+        recomendado: false,
+        elegible: true,
+
+        estadoRuta: 'incomplete',
+        costosDisponibles: false,
+
+        explicacionCriterios:
+            'No hay una ubicación telemétrica disponible para el vehículo.'
+    });
+
+    expect(texto()).toContain(
+        'Kilómetros vacíos no disponibles'
+    );
+
+    expect(texto()).toContain('Sin calcular');
+
+    expect(texto()).toContain(
+        'Margen estimado: No disponible'
+    );
+
+    expect(texto()).toContain(
+        'porcentaje no disponible'
+    );
+
+    expect(texto()).not.toContain('$0');
+    expect(texto()).not.toContain('0 km vacíos');
+    expect(texto()).not.toContain('(0 %)');
+
+    expect(
+        raiz().querySelector('.margen.negativo')
+    ).toBeNull();
+});
+
+
+it('PR-ASG-12: debe mostrar correctamente los ceros reales', () => {
+
+    crear({
+        ...base,
+
+        kmVacios: 0,
+        costoEstimado: 0,
+        margenProyectado: 0,
+        porcentajeMargen: 0,
+
+        costosDisponibles: true
+    });
+
+    expect(texto()).toContain('0 km vacíos');
+    expect(texto()).toContain('$0');
+    expect(texto()).toContain('Margen estimado: $0');
+    expect(texto()).toContain('(0 %)');
+
+    expect(texto()).not.toContain('Sin calcular');
+    expect(texto()).not.toContain('No disponible');
+});
+
+
+it('PR-ASG-13: debe mostrar la explicacion de una ruta incompleta', () => {
+
+    const explicacion =
+        'No hay una ubicación telemétrica disponible para el vehículo.';
+
+    crear({
+        ...base,
+
+        kmVacios: null,
+        costoEstimado: null,
+        margenProyectado: null,
+        porcentajeMargen: null,
+
+        recomendado: false,
+        estadoRuta: 'incomplete',
+        costosDisponibles: false,
+
+        explicacionCriterios: explicacion
+    });
+
+    expect(texto()).toContain(explicacion);
+
+    expect(
+        raiz().querySelector('[role="status"]')
+            ?.textContent
+    ).toContain(explicacion);
+});
+
   it('no debe ofrecer elegir en modo consulta', () => {
     crear(base);
 

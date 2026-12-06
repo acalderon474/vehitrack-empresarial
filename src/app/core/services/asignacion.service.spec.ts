@@ -1,4 +1,3 @@
-
 import { TestBed } from '@angular/core/testing';
 import { HttpErrorResponse, provideHttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
@@ -11,6 +10,7 @@ import {
 import { AsignacionService } from './asignacion.service';
 import { SolicitudService } from './solicitud.service';
 import { environment } from '../../../environments/environment';
+import { seleccionarAlternativasVisibles } from '../utils/agrupacion-asignaciones';
 
 const SOL_14 = '00000000-0000-4000-8000-000000000014'; // 12 pasajeros, 25-nov 07:00
 const SOL_13 = '00000000-0000-4000-8000-000000000013'; // asignada (V-102 + C-002)
@@ -47,6 +47,345 @@ describe('AsignacionService', () => {
     describe('con la API configurada', () => {
 
         beforeEach(() => iniciar(apiUrl));
+
+it('PR-ASG-28: debe procesar el contrato HTTP real con evaluaciones incompletas', async () => {
+
+    const respuesta = firstValueFrom(
+        service.recomendar('sol-1')
+    );
+
+    const req = httpMock.expectOne(
+        `${apiUrl}/enterprise/requests/sol-1/recommendations`
+    );
+
+    expect(req.request.method).toBe('GET');
+
+    req.flush(
+        crearRespuestaRecomendaciones(false)
+    );
+
+    const resultado = await respuesta;
+
+    expect(resultado.solicitudId).toBe('sol-1');
+
+    expect(resultado.tarifaPactada).toBe(300000);
+
+    expect(resultado.alternativas).toHaveLength(6);
+
+    const visibles =
+        seleccionarAlternativasVisibles(
+            resultado.alternativas
+        );
+
+    expect(visibles).toHaveLength(2);
+
+    expect(
+        visibles.map(a => a.vehiculoId)
+    ).toEqual(['veh-1', 'veh-2']);
+
+    for (const alternativa of resultado.alternativas) {
+
+        expect(alternativa.conductorId)
+            .toBeDefined();
+
+        expect(alternativa.capacidadPasajeros)
+            .toBe(15);
+
+        expect(alternativa.kmVacios)
+            .toBeNull();
+
+        expect(alternativa.kmServicio)
+            .toBe(3.306);
+
+        expect(alternativa.costoEstimado)
+            .toBeNull();
+
+        expect(alternativa.margenProyectado)
+            .toBeNull();
+
+        expect(alternativa.porcentajeMargen)
+            .toBeNull();
+
+        expect(alternativa.costosDisponibles)
+            .toBe(false);
+
+        expect(alternativa.recomendado)
+            .toBe(false);
+    }
+});
+
+it('PR-ASG-29: debe conservar la evaluacion economica del conductor seleccionado', async () => {
+
+    const respuesta = firstValueFrom(
+        service.recomendar('sol-1')
+    );
+
+    const req = httpMock.expectOne(
+        `${apiUrl}/enterprise/requests/sol-1/recommendations`
+    );
+
+    req.flush(
+        crearRespuestaRecomendaciones(true)
+    );
+
+    const resultado = await respuesta;
+
+    expect(resultado.alternativas)
+        .toHaveLength(6);
+
+    const carlos =
+        seleccionarAlternativasVisibles(
+            resultado.alternativas,
+            'con-1'
+        );
+
+    const pepito =
+        seleccionarAlternativasVisibles(
+            resultado.alternativas,
+            'con-3'
+        );
+
+    expect(carlos).toHaveLength(2);
+    expect(pepito).toHaveLength(2);
+
+    expect(carlos[0]?.costoEstimado)
+        .toBe(180000);
+
+    expect(carlos[1]?.costoEstimado)
+        .toBe(174000);
+
+    expect(pepito[0]?.costoEstimado)
+        .toBe(190000);
+
+    expect(pepito[1]?.costoEstimado)
+        .toBe(184000);
+
+    expect(pepito[0]?.margenProyectado)
+        .toBe(110000);
+
+    expect(pepito[1]?.margenProyectado)
+        .toBe(116000);
+
+    expect(
+        pepito.every(
+            a => a.conductorId === 'con-3'
+        )
+    ).toBe(true);
+
+    expect(
+        carlos.filter(a => a.recomendado)
+    ).toHaveLength(1);
+
+    expect(
+        pepito.filter(a => a.recomendado)
+    ).toHaveLength(0);
+
+    expect(
+        resultado.alternativas
+    ).toHaveLength(6);
+});
+
+it('PR-ASG-29: debe conservar la evaluacion economica del conductor seleccionado', async () => {
+
+    const respuesta = firstValueFrom(
+        service.recomendar('sol-1')
+    );
+
+    const req = httpMock.expectOne(
+        `${apiUrl}/enterprise/requests/sol-1/recommendations`
+    );
+
+    req.flush(
+        crearRespuestaRecomendaciones(true)
+    );
+
+    const resultado = await respuesta;
+
+    expect(resultado.alternativas)
+        .toHaveLength(6);
+
+    const carlos =
+        seleccionarAlternativasVisibles(
+            resultado.alternativas,
+            'con-1'
+        );
+
+    const pepito =
+        seleccionarAlternativasVisibles(
+            resultado.alternativas,
+            'con-3'
+        );
+
+    expect(carlos).toHaveLength(2);
+    expect(pepito).toHaveLength(2);
+
+    expect(carlos[0]?.costoEstimado)
+        .toBe(180000);
+
+    expect(carlos[1]?.costoEstimado)
+        .toBe(174000);
+
+    expect(pepito[0]?.costoEstimado)
+        .toBe(190000);
+
+    expect(pepito[1]?.costoEstimado)
+        .toBe(184000);
+
+    expect(pepito[0]?.margenProyectado)
+        .toBe(110000);
+
+    expect(pepito[1]?.margenProyectado)
+        .toBe(116000);
+
+    expect(
+        pepito.every(
+            a => a.conductorId === 'con-3'
+        )
+    ).toBe(true);
+
+    expect(
+        carlos.filter(a => a.recomendado)
+    ).toHaveLength(1);
+
+    expect(
+        pepito.filter(a => a.recomendado)
+    ).toHaveLength(0);
+
+    expect(
+        resultado.alternativas
+    ).toHaveLength(6);
+});
+
+/**
+ * Construye seis combinaciones utilizando
+ * la estructura JSON del backend VT-012.
+ *
+ * Los identificadores y valores económicos
+ * son exclusivamente datos de prueba.
+ */
+function crearRespuestaRecomendaciones(
+    evaluacionCompleta = false
+) {
+
+    const vehiculos = [
+        {
+            id: 'veh-1',
+            plate: 'QAZ-118',
+            passenger_capacity: 15
+        },
+        {
+            id: 'veh-2',
+            plate: 'KLA-452',
+            passenger_capacity: 15
+        }
+    ];
+
+    const conductores = [
+        {
+            id: 'con-1',
+            full_name: 'Carlos Pérez',
+            daily_allowance_cop: 60000
+        },
+        {
+            id: 'con-2',
+            full_name: 'Marta Ospina',
+            daily_allowance_cop: 60000
+        },
+        {
+            id: 'con-3',
+            full_name: 'Pepito Pérez',
+            daily_allowance_cop: 70000
+        }
+    ];
+
+    const alternativas = vehiculos.flatMap(
+        vehiculo => conductores.map(conductor => {
+
+            const costoBase =
+                vehiculo.id === 'veh-1'
+                    ? 180000
+                    : 174000;
+
+            const costo = costoBase +
+                (conductor.id === 'con-3' ? 10000 : 0);
+
+            const margen = 300000 - costo;
+
+            return {
+
+                vehicle_id: vehiculo.id,
+                placa: vehiculo.plate,
+
+                vehiculo,
+                conductor,
+
+                km_vacios:
+                    evaluacionCompleta ? 5 : null,
+
+                km_servicio: 3.306,
+
+                km_totales_estimados:
+                    evaluacionCompleta ? 8.306 : null,
+
+                costo_estimado:
+                    evaluacionCompleta ? costo : null,
+
+                margen_proyectado:
+                    evaluacionCompleta ? margen : null,
+
+                porcentaje_margen:
+                    evaluacionCompleta
+                        ? margen / 300000 * 100
+                        : null,
+
+                recomendado:
+                    evaluacionCompleta &&
+                    vehiculo.id === 'veh-2' &&
+                    conductor.id === 'con-1',
+
+                elegible: true,
+
+                explicacion_criterios:
+                    evaluacionCompleta
+                        ? 'Evaluacion economica de prueba.'
+                        : 'No hay una ubicación telemétrica disponible para el vehículo.',
+
+                estado_ruta:
+                    evaluacionCompleta
+                        ? 'complete'
+                        : 'incomplete',
+
+                detalle_costos: {
+
+                    available: evaluacionCompleta,
+
+                    ...(!evaluacionCompleta
+                        ? {
+                            reason:
+                                'vehicle_location_not_available'
+                        }
+                        : {}),
+
+                    currency: 'COP'
+                }
+            };
+        })
+    );
+
+    return {
+
+        errors: [],
+
+        data: {
+
+            solicitud_id: 'sol-1',
+
+            tarifa_pactada: 300000,
+
+            alternativas
+        }
+    };
+}
 
         it('debe pedir las recomendaciones de una solicitud (VT-012)', () => {
 
@@ -121,19 +460,20 @@ describe('AsignacionService', () => {
             expect(estado).toBe('confirmada');
         });
 
-        it('debe consultar el historial de la asignación', () => {
+it('debe evitar consultar un endpoint de historial inexistente', async () => {
 
-            service.obtenerHistorial('sol 1').subscribe();
+    await expect(
+        firstValueFrom(
+            service.obtenerHistorial('sol-1')
+        )
+    ).rejects.toThrow(
+        'El historial detallado no está disponible en la API empresarial.'
+    );
 
-            const req = httpMock.expectOne(`${apiUrl}/enterprise/requests/sol%201/assignment`);
-            expect(req.request.method).toBe('GET');
-
-            req.flush({
-                asignacion_id: 'a', solicitud_id: 's', vehiculo_elegido_id: 'v', conductor_id: 'c',
-                conductor_nombre: 'X', motivo_seleccion: 'm', recomendada: true,
-                costo_estimado: 1, margen_proyectado: 2, estado_servicio: 'confirmado', alternativas: []
-            });
-        });
+    httpMock.expectNone(
+        `${apiUrl}/enterprise/requests/sol-1/assignment`
+    );
+});
 
         it('debe propagar el conflicto 409 al confirmar', () => {
 
@@ -166,11 +506,27 @@ describe('AsignacionService', () => {
             expect(r.alternativas[0]?.recomendado).toBe(true);
             expect(r.alternativas.filter(a => a.recomendado)).toHaveLength(1);
 
-            const margenes = r.alternativas.map(a => a.margenProyectado);
+            const margenes = r.alternativas.map(a => {
+
+    if (a.margenProyectado === null) {
+        throw new Error(
+            'El simulador debe calcular el margen.'
+        );
+    }
+
+    return a.margenProyectado;
+});
             expect(margenes).toEqual([...margenes].sort((a, b) => b - a));
 
             for (const a of r.alternativas) {
-                expect(a.margenProyectado).toBe(650000 - a.costoEstimado);
+                if (a.costoEstimado === null) {
+    throw new Error(
+        'El simulador debe calcular el costo.'
+    );
+}
+
+expect(a.margenProyectado)
+    .toBe(650000 - a.costoEstimado);
                 expect(a.capacidadPasajeros).toBeGreaterThanOrEqual(12);
                 expect(a.codigoVehiculo).toMatch(/^V-\d{3}$/);
                 expect(a.explicacionCriterios.length).toBeGreaterThan(10);
@@ -185,7 +541,13 @@ describe('AsignacionService', () => {
             // 122,5 km de servicio + km vacíos; Van de 32,5 km/gal, 850/km,
             // despacho 45.000 + viáticos 60.000 (servicio de más de 80 km);
             // galón simulado a 15.800.
-            const kmTotales = 122.5 + v101.kmVacios;
+            if (v101.kmVacios === null) {
+    throw new Error(
+        'El simulador debe calcular los kilómetros vacíos.'
+    );
+}
+
+const kmTotales = 122.5 + v101.kmVacios;
             const esperado = Math.round(
                 (kmTotales / 32.5) * 15800 + kmTotales * 850 + 45000 + 60000
             );

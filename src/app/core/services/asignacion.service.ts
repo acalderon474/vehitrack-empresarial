@@ -1,6 +1,6 @@
 
 import { Injectable, inject } from '@angular/core';
-import { Observable, map } from 'rxjs';
+import { Observable, map, throwError } from 'rxjs';
 
 import { ApiService } from './api.service';
 import { environment } from '../../../environments/environment';
@@ -110,20 +110,28 @@ export class AsignacionService {
         return respuesta$.pipe(map(confirmacionDesdeDto));
     }
 
-    /**
-     * Asignación ya registrada de una solicitud, con las alternativas
-     * que se compararon.
-     * GET enterprise/requests/{id}/assignment   [PROPUESTO]
-     */
-    obtenerHistorial(solicitudId: string): Observable<HistorialAsignacion> {
+/**
+ * Consulta del historial de asignaciones.
+ *
+ * El historial detallado está disponible en el simulador.
+ * La API empresarial todavía no expone un endpoint
+ * para recuperar todas las evaluaciones históricas.
+ */
+obtenerHistorial(
+    solicitudId: string
+): Observable<HistorialAsignacion> {
 
-        const respuesta$: Observable<HistorialAsignacionDto> =
-            this.usaDatosSimulados
-                ? simular(() => this.almacen.asignaciones.historial(solicitudId))
-                : this.api.get<HistorialAsignacionDto>(
-                    `enterprise/requests/${encodeURIComponent(solicitudId)}/assignment`
-                );
+    if (!this.usaDatosSimulados) {
 
-        return respuesta$.pipe(map(historialDesdeDto));
+        return throwError(() => new Error(
+            'El historial detallado no está disponible en la API empresarial.'
+        ));
     }
+
+    return simular(
+        () => this.almacen.asignaciones.historial(solicitudId)
+    ).pipe(
+        map(historialDesdeDto)
+    );
+}
 }

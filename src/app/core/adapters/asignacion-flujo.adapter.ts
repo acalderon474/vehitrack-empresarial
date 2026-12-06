@@ -21,30 +21,143 @@ import type {
 
 import { conductorDesdeDto } from './conductor.adapter';
 
+/**
+ * Conserva los valores numéricos válidos.
+ * Los valores ausentes o inválidos se representan
+ * como null, nunca como cero.
+ */
+function numeroDisponible(
+    valor: number | null | undefined
+): number | null {
+
+    return typeof valor === 'number' &&
+        Number.isFinite(valor)
+        ? valor
+        : null;
+}
 export function alternativaDesdeDto(
     dto: AlternativaDetalladaDto
 ): AlternativaAsignacion {
 
+    // 1. Resolver el identificador del vehículo.
+    const idReal = dto.vehicle_id;
+    const idAnterior = dto.vehiculo_id;
+
+    if (
+        idReal !== undefined &&
+        idAnterior !== undefined &&
+        idReal !== idAnterior
+    ) {
+        throw new Error(
+            'La alternativa contiene identificadores de vehículo incompatibles.'
+        );
+    }
+
+    const vehiculoId = idReal ?? idAnterior;
+
+    if (
+        typeof vehiculoId !== 'string' ||
+        vehiculoId.trim() === ''
+    ) {
+        throw new Error(
+            'La alternativa no contiene un identificador de vehículo válido.'
+        );
+    }
+
+    // 2. Construir el modelo base.
     const alternativa: AlternativaAsignacion = {
-        vehiculoId: dto.vehiculo_id,
+        vehiculoId,
         placa: dto.placa,
 
-        kmVacios: dto.km_vacios,
-        kmTotalesEstimados: dto.km_totales_estimados,
+        kmVacios: numeroDisponible(dto.km_vacios),
 
-        costoEstimado: dto.costo_estimado,
-        margenProyectado: dto.margen_proyectado,
-        porcentajeMargen: dto.porcentaje_margen,
+kmTotalesEstimados:
+    numeroDisponible(dto.km_totales_estimados),
+
+costoEstimado:
+    numeroDisponible(dto.costo_estimado),
+
+margenProyectado:
+    numeroDisponible(dto.margen_proyectado),
+
+porcentajeMargen:
+    numeroDisponible(dto.porcentaje_margen),
 
         recomendado: dto.recomendado,
         explicacionCriterios: dto.explicacion_criterios
     };
 
-    if (dto.capacidad_pasajeros !== undefined) {
-        alternativa.capacidadPasajeros = dto.capacidad_pasajeros;
+    // 3. Incorporar la capacidad del vehículo.
+    const capacidad =
+        dto.vehiculo?.passenger_capacity ??
+        dto.capacidad_pasajeros;
+
+    if (capacidad !== undefined) {
+        alternativa.capacidadPasajeros = capacidad;
     }
+
     if (dto.codigo !== undefined) {
         alternativa.codigoVehiculo = dto.codigo;
+    }
+
+    // 4. Conservar el conductor evaluado.
+    if (dto.conductor != null) {
+
+        const conductorId = dto.conductor.id;
+
+        if (
+            typeof conductorId !== 'string' ||
+            conductorId.trim() === ''
+        ) {
+            throw new Error(
+                'La alternativa no contiene un identificador de conductor válido.'
+            );
+        }
+
+        alternativa.conductorId = conductorId;
+
+        if (dto.conductor.full_name !== undefined) {
+            alternativa.nombreConductor =
+                dto.conductor.full_name;
+        }
+
+        if (
+            dto.conductor.daily_allowance_cop !== undefined
+        ) {
+            alternativa.viaticoDiario =
+                dto.conductor.daily_allowance_cop;
+        }
+    }
+
+    // 5. Conservar el resultado de elegibilidad.
+    if (dto.elegible !== undefined) {
+        alternativa.elegible = dto.elegible;
+    }
+
+    // 6. Conservar los datos del recorrido.
+    if (dto.km_servicio !== undefined) {
+    alternativa.kmServicio =
+        numeroDisponible(dto.km_servicio);
+}
+
+    if (dto.estado_ruta !== undefined) {
+        alternativa.estadoRuta = dto.estado_ruta;
+    }
+
+    if (dto.detalle_ruta !== undefined) {
+        alternativa.detalleRuta = dto.detalle_ruta;
+    }
+
+    // 7. Conservar la disponibilidad económica.
+    if (dto.detalle_costos != null) {
+
+        alternativa.costosDisponibles =
+            dto.detalle_costos.available;
+
+        if (dto.detalle_costos.reason !== undefined) {
+            alternativa.motivoCostosNoDisponibles =
+                dto.detalle_costos.reason;
+        }
     }
 
     return alternativa;

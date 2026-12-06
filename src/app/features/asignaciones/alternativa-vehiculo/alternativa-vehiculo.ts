@@ -33,11 +33,35 @@ export class AlternativaVehiculo {
 
     readonly elegir = output<string>();
 
-    formatoCop(valor: number): string {
-        return formatoCop(valor);
-    }
+    /**
+ * Comprueba que un valor económico
+ * o una distancia estén disponibles.
+ */
+valorDisponible(
+    valor: number | null | undefined
+): valor is number {
 
-    formatoNumero(valor: number, decimales = 1): string {
-        return formatoNumero(valor, decimales);
-    }
+    return typeof valor === 'number' &&
+        Number.isFinite(valor);
+}
+
+formatoCop(
+    valor: number | null | undefined,
+    textoAusente = 'No disponible'
+): string {
+
+    return this.valorDisponible(valor)
+        ? formatoCop(valor)
+        : textoAusente;
+}
+
+formatoNumero(
+    valor: number | null | undefined,
+    decimales = 1
+): string {
+
+    return this.valorDisponible(valor)
+        ? formatoNumero(valor, decimales)
+        : 'No disponible';
+}
 }
