@@ -1,25 +1,46 @@
 
 import type { Conductor } from './conductor';
 
-/** Un vehículo evaluado para una solicitud (VT-012). */
+
+/**
+ * Combinación vehículo-conductor evaluada
+ * para una solicitud de servicio (VT-012).
+ */
 export interface AlternativaAsignacion {
+
     vehiculoId: string;
     placa: string;
 
-    kmVacios: number;
-    kmTotalesEstimados: number;
+    // Conductor asociado a la evaluación.
+    conductorId?: string;
+    nombreConductor?: string;
+    viaticoDiario?: number;
 
-    costoEstimado: number;
-    margenProyectado: number;
-    porcentajeMargen: number;
+    // Distancias.
+kmVacios: number | null;
+kmServicio?: number | null;
+kmTotalesEstimados: number | null;
 
+// Evaluación económica.
+costoEstimado: number | null;
+margenProyectado: number | null;
+porcentajeMargen: number | null;
+
+    // Resultado de la recomendación.
     recomendado: boolean;
+    elegible?: boolean;
     explicacionCriterios: string;
 
-    /** Puestos del vehículo (el diseño los muestra; campo opcional). */
-    capacidadPasajeros?: number;
+    // Estado del cálculo de la ruta.
+    estadoRuta?: string;
+    detalleRuta?: string | null;
 
-    /** Código interno, por ejemplo "V-103" (campo opcional). */
+    // Disponibilidad del cálculo económico.
+    costosDisponibles?: boolean;
+    motivoCostosNoDisponibles?: string | null;
+
+    // Información adicional del vehículo.
+    capacidadPasajeros?: number;
     codigoVehiculo?: string;
 }
 

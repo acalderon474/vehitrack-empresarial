@@ -132,6 +132,153 @@ describe('VehiculoService', () => {
 
             await expect(intento).rejects.toMatchObject({ status: 403 });
         });
+
+        it('debe recuperar vehículos con ubicación desde la API', async () => {
+
+            const consulta = firstValueFrom(service.listar());
+
+            const req = httpMock.expectOne(
+                `${apiUrl}/enterprise/vehicles?pagina=1&limite=100`
+            );
+
+            req.flush({
+                errors: [],
+                data: {
+                    elementos: [
+                        {
+                            ...respuestaVehiculo.data,
+                            ubicacion: {
+                                lat: 10.9878,
+                                lon: -74.7889,
+                                fuente: 'manual'
+                            }
+                        },
+                        {
+                            ...respuestaVehiculo.data,
+                            id: 'vehiculo-sin-ubicacion',
+                            ubicacion: null
+                        }
+                    ],
+                    total: 2,
+                    pagina: 1,
+                    limite: 100
+                }
+            });
+
+            const vehiculos = await consulta;
+
+            expect(vehiculos[0].ubicacion).toEqual({
+                latitud: 10.9878,
+                longitud: -74.7889,
+                fuente: 'manual'
+            });
+
+            expect(vehiculos[1]).not.toHaveProperty('ubicacion');
+        });
+
+        it('debe registrar un vehículo con coordenadas mediante POST', async () => {
+
+            const creado = firstValueFrom(service.registrar({
+                ...datos,
+                ubicacion: {
+                    latitud: 10.9878,
+                    longitud: -74.7889
+                }
+            }));
+
+            const req = httpMock.expectOne(
+                `${apiUrl}/enterprise/vehicles`
+            );
+
+            expect(req.request.method).toBe('POST');
+
+            expect(req.request.body.ubicacion).toEqual({
+                lat: 10.9878,
+                lon: -74.7889
+            });
+
+            req.flush({
+                errors: [],
+                data: {
+                    ...respuestaVehiculo.data,
+                    ubicacion: {
+                        lat: 10.9878,
+                        lon: -74.7889,
+                        fuente: 'manual'
+                    }
+                }
+            }, { status: 201, statusText: 'Created' });
+
+            expect((await creado).ubicacion?.fuente).toBe('manual');
+        });
+
+        it('debe actualizar las coordenadas mediante PUT', async () => {
+
+            const actualizado = firstValueFrom(service.actualizar(
+                'eb1b6c28',
+                {
+                    ...datos,
+                    ubicacion: {
+                        latitud: 10.95,
+                        longitud: -74.81
+                    }
+                }
+            ));
+
+            const req = httpMock.expectOne(
+                `${apiUrl}/enterprise/vehicles/eb1b6c28`
+            );
+
+            expect(req.request.method).toBe('PUT');
+
+            expect(req.request.body.ubicacion).toEqual({
+                lat: 10.95,
+                lon: -74.81
+            });
+
+            req.flush({
+                errors: [],
+                data: {
+                    ...respuestaVehiculo.data,
+                    ubicacion: {
+                        lat: 10.95,
+                        lon: -74.81,
+                        fuente: 'manual'
+                    }
+                }
+            });
+
+            expect((await actualizado).ubicacion?.latitud).toBe(10.95);
+        });
+
+        it('debe omitir la ubicación en PUT cuando no se modifica', async () => {
+
+            const actualizado = firstValueFrom(
+                service.actualizar('eb1b6c28', datos)
+            );
+
+            const req = httpMock.expectOne(
+                `${apiUrl}/enterprise/vehicles/eb1b6c28`
+            );
+
+            expect(req.request.method).toBe('PUT');
+            expect(req.request.body).not.toHaveProperty('ubicacion');
+
+            req.flush({
+                errors: [],
+                data: {
+                    ...respuestaVehiculo.data,
+                    ubicacion: {
+                        lat: 10.9878,
+                        lon: -74.7889,
+                        fuente: 'telemetria'
+                    }
+                }
+            });
+
+            expect((await actualizado).ubicacion?.fuente)
+                .toBe('telemetria');
+        });
     });
 
     describe('sin API configurada', () => {

@@ -9,6 +9,21 @@ import type {
     EstadoVehiculo
 } from '../models/vehiculo';
 
+/** Ubicación manual enviada al registrar o actualizar un vehículo. */
+export interface RegistroUbicacionVehiculoDto {
+    lat: number;
+    lon: number;
+    accuracy_m?: number;
+    recorded_at?: string;
+}
+
+/** Ubicación resuelta y devuelta por la API empresarial. */
+export interface UbicacionVehiculoDto
+    extends RegistroUbicacionVehiculoDto {
+
+    fuente: 'manual' | 'telemetria';
+}
+
 export interface VehiculoDto {
 
     id: string;
@@ -35,6 +50,8 @@ export interface VehiculoDto {
 
     fecha_creacion?: string;
 
+    ubicacion?: UbicacionVehiculoDto | null;
+
 }
 
 /**
@@ -52,6 +69,7 @@ export interface RegistroVehiculoDto {
     costo_por_km: number;
     costo_despacho: number;
     estado: EstadoVehiculo;
+    ubicacion?: RegistroUbicacionVehiculoDto;
 }
 
 /** Cuerpo de PATCH /enterprise/vehicles/{id}/status (VT-007). */

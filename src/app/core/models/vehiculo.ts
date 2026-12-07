@@ -21,6 +21,26 @@ export type TipoVehiculo =
     | 'suv'
     | 'other';
 
+/** Fuentes de ubicación reconocidas por la API empresarial. */
+export type FuenteUbicacionVehiculo =
+    | 'manual'
+    | 'telemetria';
+
+/** Datos de ubicación para registrar o actualizar un vehículo. */
+export interface DatosUbicacionVehiculo {
+    latitud: number;
+    longitud: number;
+    precisionMetros?: number;
+    fechaRegistro?: string;
+}
+
+/** Ubicación resuelta por el backend. */
+export interface UbicacionVehiculo
+    extends DatosUbicacionVehiculo {
+
+    fuente: FuenteUbicacionVehiculo;
+}
+
 export interface Vehiculo {
     id: string;
     placa: string;
@@ -35,6 +55,7 @@ export interface Vehiculo {
     modelo?: string;
     anioModelo?: number;
     fechaCreacion?: string;
+    ubicacion?: UbicacionVehiculo;
 }
 
 /** Datos del formulario de registro y edición (VT-006). */
@@ -49,4 +70,5 @@ export interface DatosVehiculo {
     costoOperativoPorKm: number;
     costoDespacho: number;
     estado: EstadoVehiculo;
+    ubicacion?: DatosUbicacionVehiculo;
 }

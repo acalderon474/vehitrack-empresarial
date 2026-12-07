@@ -7,7 +7,7 @@ import {
 } from '@angular/core';
 
 import { ActivatedRoute, Router } from '@angular/router';
-import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
+import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
 import { NonNullableFormBuilder, ReactiveFormsModule } from '@angular/forms';
 import { Subscription, forkJoin } from 'rxjs';
 
@@ -27,8 +27,9 @@ import { formatoCop } from '../../core/utils/formato';
 import { mensajeDeError } from '../solicitudes/mensajes-error';
 
 import { AlternativaVehiculo } from './alternativa-vehiculo/alternativa-vehiculo';
+import { seleccionarAlternativasVisibles, tieneCombinacionesPorConductor } from '../../core/utils/agrupacion-asignaciones';
 
-type Modo = 'sin-solicitud' | 'cargando' | 'asignar' | 'historial' | 'cancelada' | 'error';
+type Modo = 'sin-solicitud' | 'cargando' | 'asignar' | 'historial' | 'historial-limitado' | 'cancelada' | 'error';
 
 const CONFLICTO_ASIGNACION =
   'El vehículo o el conductor ya no están disponibles, o la solicitud cambió. Actualiza las recomendaciones e inténtalo de nuevo.';
@@ -80,36 +81,129 @@ export class Asignaciones {
   readonly conductorId = this.fb.control('');
   readonly motivo = this.fb.control('');
 
-  readonly modo = computed<Modo>(() => {
-    if (this.idSolicitud() === null) {
-      return 'sin-solicitud';
+  /**
+   * Permite actualizar las evaluaciones económicas
+   * cuando cambia el conductor seleccionado.
+   */
+  readonly conductorSeleccionado = toSignal(
+    this.conductorId.valueChanges,
+    {
+      initialValue: this.conductorId.value
     }
-    if (this.cargando()) {
-      return 'cargando';
-    }
-    if (this.error() !== null) {
-      return 'error';
-    }
-    if (this.historial() !== null) {
-      return 'historial';
-    }
-    if (this.solicitud()?.estado === 'cancelada') {
-      return 'cancelada';
-    }
-    return 'asignar';
-  });
-
-  readonly alternativas = computed<AlternativaAsignacion[]>(
-    () => this.historial()?.alternativas ?? this.recomendaciones()?.alternativas ?? [],
   );
 
-  readonly recomendada = computed(() => this.alternativas().find((a) => a.recomendado) ?? null);
+  /**
+ * Identifica si el módulo trabaja
+ * con datos simulados o con la API empresarial.
+ */
+get usaDatosSimulados(): boolean {
+  return this.asignaciones.usaDatosSimulados;
+}
 
-  /** Alternativa elegida para confirmar (por defecto, la recomendada). */
-  readonly alternativaElegida = computed(() => {
-    const id = this.vehiculoElegido();
-    return this.alternativas().find((a) => a.vehiculoId === id) ?? this.recomendada();
-  });
+readonly modo = computed<Modo>(() => {
+
+  if (this.idSolicitud() === null) {
+    return 'sin-solicitud';
+  }
+
+  if (this.cargando()) {
+    return 'cargando';
+  }
+
+  if (this.error() !== null) {
+    return 'error';
+  }
+
+  if (this.historial() !== null) {
+    return 'historial';
+  }
+
+  const estado = this.solicitud()?.estado;
+
+  if (estado === 'cancelada') {
+    return 'cancelada';
+  }
+
+  if (
+    !this.usaDatosSimulados &&
+    (
+      estado === 'asignada' ||
+      estado === 'finalizada'
+    )
+  ) {
+    return 'historial-limitado';
+  }
+
+  return 'asignar';
+});
+
+  /**
+   * Conserva todas las combinaciones originales
+   * recibidas desde el backend.
+   */
+  readonly alternativasOriginales =
+    computed<AlternativaAsignacion[]>(() =>
+      this.historial()?.alternativas ??
+      this.recomendaciones()?.alternativas ??
+      []
+    );
+
+  /**
+   * Identifica si estamos utilizando el contrato
+   * vehículo-conductor de la API real.
+   */
+  readonly contratoPorConductor = computed(() =>
+    tieneCombinacionesPorConductor(
+      this.alternativasOriginales()
+    )
+  );
+
+  /**
+   * Una alternativa visible por cada vehículo.
+   *
+   * En el historial se utiliza el conductor registrado.
+   * En una solicitud pendiente se utiliza el conductor
+   * seleccionado en el formulario.
+   */
+  readonly alternativas =
+    computed<AlternativaAsignacion[]>(() => {
+
+      const conductorId =
+        this.historial()?.conductorId ??
+        this.conductorSeleccionado();
+
+      return seleccionarAlternativasVisibles(
+        this.alternativasOriginales(),
+        conductorId
+      );
+    });
+
+  readonly recomendada = computed(() =>
+  this.alternativas().find(
+    alternativa =>
+      alternativa.recomendado &&
+      this.evaluacionCompleta(alternativa)
+  ) ?? null
+);
+
+/**
+ * Recupera la combinación correspondiente
+ * al vehículo y conductor seleccionados.
+ */
+readonly alternativaElegida = computed(() => {
+
+  const vehiculoId = this.vehiculoElegido();
+
+  if (vehiculoId !== null) {
+
+    return this.alternativas().find(
+      alternativa =>
+        alternativa.vehiculoId === vehiculoId
+    ) ?? null;
+  }
+
+  return this.recomendada();
+});
 
   /** El motivo es obligatorio si se elige algo distinto de la recomendación. */
   readonly motivoObligatorio = computed(() => {
@@ -117,13 +211,28 @@ export class Asignaciones {
     return elegida !== null && !elegida.recomendado;
   });
 
-  /** Alternativa con la que se confirmó la asignación (historial). */
-  readonly alternativaConfirmada = computed(() => {
-    const h = this.historial();
-    return h === null
-      ? null
-      : (h.alternativas.find((a) => a.vehiculoId === h.vehiculoElegidoId) ?? null);
-  });
+/**
+ * Recupera la evaluación correspondiente
+ * a la combinación registrada en el historial.
+ */
+readonly alternativaConfirmada = computed(() => {
+
+  const historial = this.historial();
+
+  if (historial === null) {
+    return null;
+  }
+
+  return this.alternativas().find(
+    alternativa =>
+      alternativa.vehiculoId ===
+        historial.vehiculoElegidoId &&
+      (
+        !this.contratoPorConductor() ||
+        alternativa.conductorId === historial.conductorId
+      )
+  ) ?? null;
+});
 
   constructor() {
     this.route.queryParamMap.pipe(takeUntilDestroyed()).subscribe((parametros) => {
@@ -193,16 +302,34 @@ export class Asignaciones {
         });
         break;
 
-      case 'asignada':
-      case 'finalizada':
-        this.carga = this.asignaciones.obtenerHistorial(solicitud.id).subscribe({
-          next: (historial) => {
-            this.historial.set(historial);
-            this.cargando.set(false);
-          },
-          error: (fallo: unknown) => this.fallar(fallo, 'cargar el historial de la asignación'),
-        });
-        break;
+case 'asignada':
+case 'finalizada':
+
+  // En la API real no existe el endpoint
+  // de historial detallado de asignaciones.
+  if (!this.usaDatosSimulados) {
+    this.cargando.set(false);
+    break;
+  }
+
+  // Conservar el historial del simulador.
+  this.carga = this.asignaciones
+    .obtenerHistorial(solicitud.id)
+    .subscribe({
+
+      next: (historial) => {
+        this.historial.set(historial);
+        this.cargando.set(false);
+      },
+
+      error: (fallo: unknown) =>
+        this.fallar(
+          fallo,
+          'cargar el historial de la asignación'
+        ),
+    });
+
+  break;
 
       default:
         this.cargando.set(false);
@@ -223,29 +350,135 @@ export class Asignaciones {
     void this.router.navigate(['/solicitudes']);
   }
 
-  elegirVehiculo(vehiculoId: string): void {
-    this.vehiculoElegido.set(vehiculoId);
-    this.errorConfirmar.set(null);
+/**
+ * Comprueba que una alternativa dispone
+ * de una evaluación económica completa.
+ */
+evaluacionCompleta(
+  alternativa: AlternativaAsignacion | null
+): boolean {
+
+  if (
+    alternativa === null ||
+    alternativa.elegible === false ||
+    alternativa.costosDisponibles === false ||
+    alternativa.estadoRuta === 'incomplete'
+  ) {
+    return false;
   }
+
+  const valores = [
+    alternativa.kmVacios,
+    alternativa.kmTotalesEstimados,
+    alternativa.costoEstimado,
+    alternativa.margenProyectado,
+    alternativa.porcentajeMargen
+  ];
+
+  return valores.every(
+    valor =>
+      typeof valor === 'number' &&
+      Number.isFinite(valor)
+  );
+}
+
+/**
+ * Explica por qué todavía no puede
+ * confirmarse una asignación.
+ */
+mensajeEvaluacion(): string {
+
+  const alternativa = this.alternativaElegida();
+
+  if (alternativa === null) {
+
+    if (this.alternativas().length === 0) {
+      return 'No hay combinaciones disponibles para el conductor seleccionado.';
+    }
+
+    return 'Selecciona un vehículo para continuar.';
+  }
+
+  if (alternativa.elegible === false) {
+    return 'La combinación seleccionada no es elegible.';
+  }
+
+  if (!this.evaluacionCompleta(alternativa)) {
+    return 'No es posible confirmar la asignación hasta completar la evaluación económica.';
+  }
+
+  return '';
+}
+
+elegirVehiculo(vehiculoId: string): void {
+
+  if (
+    this.modo() !== 'asignar' ||
+    this.confirmando() ||
+    this.confirmacion() !== null
+  ) {
+    return;
+  }
+
+  const alternativa = this.alternativas().find(
+    opcion => opcion.vehiculoId === vehiculoId
+  );
+
+  if (
+    alternativa === undefined ||
+    alternativa.elegible === false
+  ) {
+    return;
+  }
+
+  this.vehiculoElegido.set(vehiculoId);
+  this.errorConfirmar.set(null);
+}
 
   /** Vuelve a pedir las recomendaciones (por ejemplo, tras un conflicto). */
   actualizar(): void {
     this.abrir(this.idSolicitud());
   }
 
-  confirmar(): void {
-    const solicitud = this.solicitud();
-    const alternativa = this.alternativaElegida();
+confirmar(): void {
 
-    if (solicitud === null || alternativa === null || this.confirmando()) {
-      return;
-    }
+  const solicitud = this.solicitud();
+  const alternativa = this.alternativaElegida();
 
-    this.intentoConfirmar.set(true);
+  if (
+    solicitud === null ||
+    solicitud.estado !== 'pendiente' ||
+    this.modo() !== 'asignar' ||
+    this.confirmando() ||
+    this.confirmacion() !== null
+  ) {
+    return;
+  }
 
-    if (this.mensajeConductor() !== '' || this.mensajeMotivo() !== '') {
-      return;
-    }
+  this.intentoConfirmar.set(true);
+
+  if (
+    this.mensajeConductor() !== '' ||
+    this.mensajeMotivo() !== ''
+  ) {
+    return;
+  }
+
+  if (
+    alternativa === null ||
+    !this.evaluacionCompleta(alternativa)
+  ) {
+    return;
+  }
+
+  // Impedir la confirmación de una combinación
+  // distinta de la evaluada por el backend.
+  if (
+    this.contratoPorConductor() &&
+    alternativa.conductorId !== this.conductorId.value
+  ) {
+    return;
+  }
 
     this.confirmando.set(true);
     this.errorConfirmar.set(null);
@@ -271,28 +504,73 @@ export class Asignaciones {
       });
   }
 
-  /** Muestra el historial de la asignación recién confirmada. */
-  verHistorial(): void {
+/**
+ * Consulta el historial simulado o dirige
+ * al módulo de recorridos empresariales.
+ */
+verHistorial(): void {
+
+  if (this.usaDatosSimulados) {
     this.abrir(this.idSolicitud());
+    return;
   }
 
-  mensajeConductor(): string {
-    if (!this.intentoConfirmar()) {
-      return '';
-    }
+  this.irARecorridos();
+}
 
-    const id = this.conductorId.value;
+/**
+ * Navega al módulo de seguimiento
+ * y cierre económico de recorridos.
+ */
+irARecorridos(): void {
+  void this.router.navigate(['/recorridos']);
+}
 
-    if (id === '') {
-      return 'Elige el conductor del servicio.';
-    }
+/**
+ * Valida que el conductor seleccionado
+ * esté disponible y corresponda a la
+ * combinación evaluada por el backend.
+ */
+mensajeConductor(): string {
 
-    const conductor = this.conductores().find((c) => c.id === id);
-
-    return conductor !== undefined && this.licenciaVencida(conductor)
-      ? 'La licencia de este conductor está vencida.'
-      : '';
+  if (!this.intentoConfirmar()) {
+    return '';
   }
+
+  const id = this.conductorId.value;
+
+  if (id === '') {
+    return 'Elige el conductor del servicio.';
+  }
+
+  const conductor = this.conductores().find(
+    opcion => opcion.id === id
+  );
+
+  if (conductor === undefined) {
+    return 'El conductor seleccionado no está disponible.';
+  }
+
+  if (this.licenciaVencida(conductor)) {
+    return 'La licencia de este conductor está vencida.';
+  }
+
+  if (conductor.estado !== 'disponible') {
+    return 'El conductor seleccionado no está disponible.';
+  }
+
+  const alternativa = this.alternativaElegida();
+
+  if (
+    this.contratoPorConductor() &&
+    alternativa !== null &&
+    alternativa.conductorId !== id
+  ) {
+    return 'El conductor no corresponde a la combinación evaluada.';
+  }
+
+  return '';
+}
 
   mensajeMotivo(): string {
     if (!this.intentoConfirmar() || !this.motivoObligatorio()) {

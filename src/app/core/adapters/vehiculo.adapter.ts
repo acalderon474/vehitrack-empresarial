@@ -1,5 +1,76 @@
-import type { DatosVehiculo, Vehiculo } from '../models/vehiculo';
-import type { RegistroVehiculoDto, VehiculoDto } from '../dto/vehiculo.dto';
+import type { DatosVehiculo, Vehiculo, DatosUbicacionVehiculo, UbicacionVehiculo } from '../models/vehiculo';
+import type { RegistroVehiculoDto, VehiculoDto, RegistroUbicacionVehiculoDto, UbicacionVehiculoDto } from '../dto/vehiculo.dto';
+
+/** Convierte la ubicación recibida al modelo Angular. */
+function ubicacionDesdeDto(
+    dto: UbicacionVehiculoDto
+): UbicacionVehiculo {
+
+    const ubicacion: UbicacionVehiculo = {
+        latitud: dto.lat,
+        longitud: dto.lon,
+        fuente: dto.fuente
+    };
+
+    if (dto.accuracy_m != null) {
+        ubicacion.precisionMetros = dto.accuracy_m;
+    }
+
+    if (dto.recorded_at != null) {
+        ubicacion.fechaRegistro = dto.recorded_at;
+    }
+
+    return ubicacion;
+}
+
+/** Convierte la ubicación al contrato JSON de escritura. */
+function ubicacionARegistroDto(
+    ubicacion: DatosUbicacionVehiculo
+): RegistroUbicacionVehiculoDto {
+
+    const dto: RegistroUbicacionVehiculoDto = {
+        lat: ubicacion.latitud,
+        lon: ubicacion.longitud
+    };
+
+    if (ubicacion.precisionMetros != null) {
+        dto.accuracy_m = ubicacion.precisionMetros;
+    }
+
+    if (ubicacion.fechaRegistro != null) {
+        dto.recorded_at = ubicacion.fechaRegistro;
+    }
+
+    return dto;
+}
+
+/** Valida las coordenadas antes de enviarlas al backend. */
+function validarCoordenadas(
+    ubicacion: DatosUbicacionVehiculo
+): void {
+
+    const { latitud, longitud } = ubicacion;
+
+    if (
+        !Number.isFinite(latitud) ||
+        latitud < -90 ||
+        latitud > 90
+    ) {
+        throw new RangeError(
+            'La latitud debe estar entre -90 y 90 grados.'
+        );
+    }
+
+    if (
+        !Number.isFinite(longitud) ||
+        longitud < -180 ||
+        longitud > 180
+    ) {
+        throw new RangeError(
+            'La longitud debe estar entre -180 y 180 grados.'
+        );
+    }
+}
 
 /**
  * Convierte la respuesta JSON de Go
@@ -42,6 +113,10 @@ export function vehiculoDesdeDto(dto: VehiculoDto): Vehiculo {
         vehiculo.fechaCreacion = dto.fecha_creacion;
     }
 
+    if (dto.ubicacion != null) {
+        vehiculo.ubicacion = ubicacionDesdeDto(dto.ubicacion);
+    }
+
     return vehiculo;
 }
 
@@ -73,6 +148,12 @@ export function vehiculoARegistroDto(datos: DatosVehiculo): RegistroVehiculoDto 
         dto.anio_modelo = datos.anioModelo;
     }
 
+    if (datos.ubicacion != null) {
+        validarCoordenadas(datos.ubicacion);
+
+        dto.ubicacion = ubicacionARegistroDto(datos.ubicacion);
+    }
+
     return dto;
 }
 
@@ -99,6 +180,13 @@ export function vehiculoADto(vehiculo: Vehiculo): VehiculoDto {
 
     if (vehiculo.costoDespacho !== undefined) {
         dto.costo_despacho = vehiculo.costoDespacho;
+    }
+
+    if (vehiculo.ubicacion != null) {
+        dto.ubicacion = {
+        ...ubicacionARegistroDto(vehiculo.ubicacion),
+        fuente: vehiculo.ubicacion.fuente
+    };
     }
 
     return dto;

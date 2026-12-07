@@ -87,4 +87,90 @@ describe('Flota de prueba', () => {
         expect(store.listarVehiculos()[0].placa).not.toBe('modificada');
     });
 
+    it('debe registrar un vehículo con ubicación manual', () => {
+
+        const creado = store.registrarVehiculo({
+            ...nuevo,
+            ubicacion: {
+                lat: 10.9878,
+                lon: -74.7889
+            }
+        });
+
+        expect(creado.ubicacion).toEqual({
+            lat: 10.9878,
+            lon: -74.7889,
+            recorded_at: expect.any(String),
+            fuente: 'manual'
+        });
+
+        const almacenado = store.listarVehiculos()
+            .find(v => v.id === creado.id);
+
+        expect(almacenado?.ubicacion)
+            .toEqual(creado.ubicacion);
+    });
+
+    it('debe registrar vehículos sin ubicación', () => {
+
+        const creado = store.registrarVehiculo(nuevo);
+
+        expect(creado).not.toHaveProperty('ubicacion');
+    });
+
+    it('debe actualizar la ubicación manual de un vehículo', () => {
+
+        const creado = store.registrarVehiculo(nuevo);
+
+        const actualizado = store.actualizarVehiculo(
+            creado.id,
+            {
+                ...nuevo,
+                ubicacion: {
+                    lat: 10.95,
+                    lon: -74.81,
+                    accuracy_m: 25,
+                    recorded_at: '2026-12-06T15:00:00-05:00'
+                }
+            }
+        );
+
+        expect(actualizado.ubicacion).toEqual({
+            lat: 10.95,
+            lon: -74.81,
+            accuracy_m: 25,
+            recorded_at: '2026-12-06T15:00:00-05:00',
+            fuente: 'manual'
+        });
+
+        expect(
+            store.listarVehiculos()
+                .find(v => v.id === creado.id)?.ubicacion
+        ).toEqual(actualizado.ubicacion);
+    });
+
+    it('debe conservar la ubicación si no se proporciona en la edición', () => {
+
+        const creado = store.registrarVehiculo({
+            ...nuevo,
+            ubicacion: {
+                lat: 10.9878,
+                lon: -74.7889
+            }
+        });
+
+        const actualizado = store.actualizarVehiculo(
+            creado.id,
+            {
+                ...nuevo,
+                capacidad_pasajeros: 15
+            }
+        );
+
+        expect(actualizado.capacidad_pasajeros).toBe(15);
+
+        expect(actualizado.ubicacion)
+            .toEqual(creado.ubicacion);
+    });
+
 });

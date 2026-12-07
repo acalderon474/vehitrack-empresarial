@@ -139,4 +139,83 @@ describe('Adaptador de Vehículos', () => {
 
     });
 
+    it('debe convertir la ubicación manual recibida de la API', () => {
+
+        const dto: VehiculoDto = {
+            ...vehiculoDto,
+            ubicacion: {
+                lat: 10.9878,
+                lon: -74.7889,
+                accuracy_m: 25,
+                recorded_at: '2026-12-06T11:53:22-05:00',
+                fuente: 'manual'
+            }
+        };
+
+        const resultado = vehiculoDesdeDto(dto);
+
+        expect(resultado.ubicacion).toEqual({
+            latitud: 10.9878,
+            longitud: -74.7889,
+            precisionMetros: 25,
+            fechaRegistro: '2026-12-06T11:53:22-05:00',
+            fuente: 'manual'
+        });
+    });
+
+    it('debe admitir coordenadas cero y metadatos opcionales ausentes', () => {
+
+        const dto: VehiculoDto = {
+            ...vehiculoDto,
+            ubicacion: {
+                lat: 0,
+                lon: 0,
+                fuente: 'telemetria'
+            }
+        };
+
+        const resultado = vehiculoDesdeDto(dto);
+
+        expect(resultado.ubicacion).toEqual({
+            latitud: 0,
+            longitud: 0,
+            fuente: 'telemetria'
+        });
+    });
+
+    it('debe admitir vehículos sin ubicación o con ubicación nula', () => {
+
+        const sinUbicacion = vehiculoDesdeDto(vehiculoDto);
+
+        const ubicacionNula = vehiculoDesdeDto({
+            ...vehiculoDto,
+            ubicacion: null
+        });
+
+        expect(sinUbicacion).not.toHaveProperty('ubicacion');
+        expect(ubicacionNula).not.toHaveProperty('ubicacion');
+
+        expect(vehiculoADto(sinUbicacion))
+            .not.toHaveProperty('ubicacion');
+    });
+
+    it('debe conservar la ubicación en la transformación bidireccional', () => {
+
+        const dto: VehiculoDto = {
+            ...vehiculoDto,
+            ubicacion: {
+                lat: 10.95,
+                lon: -74.81,
+                accuracy_m: 0,
+                recorded_at: '2026-12-06T11:54:37-05:00',
+                fuente: 'manual'
+            }
+        };
+
+        const modelo = vehiculoDesdeDto(dto);
+        const resultado = vehiculoADto(modelo);
+
+        expect(resultado.ubicacion).toEqual(dto.ubicacion);
+    });
+
 });

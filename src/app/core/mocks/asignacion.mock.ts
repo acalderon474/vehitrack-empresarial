@@ -24,6 +24,23 @@ const UMBRAL_VIATICOS_KM = 80;
 const FACTOR_CARRETERA = 1.3;
 const HOLGURA_MIN = 30;
 
+/**
+ * Alternativa calculada por el simulador.
+ * Sus valores económicos siempre son numéricos.
+ */
+type AlternativaSimuladaDto =
+    AlternativaDetalladaDto & {
+
+        vehiculo_id: string;
+
+        km_vacios: number;
+        km_totales_estimados: number;
+
+        costo_estimado: number;
+        margen_proyectado: number;
+        porcentaje_margen: number;
+    };
+
 interface VehiculoSimulado {
     id: string;
     codigo: string;
@@ -346,7 +363,7 @@ export class RepositorioAsignacionesSimulado {
     private evaluar(
         solicitud: SolicitudResumenDto,
         soloElegibles: boolean
-    ): AlternativaDetalladaDto[] {
+    ): AlternativaSimuladaDto[] {
 
         const kmServicio = solicitud.km_estimados ?? 0;
         const viaticos = kmServicio >= UMBRAL_VIATICOS_KM ? VIATICOS : 0;
