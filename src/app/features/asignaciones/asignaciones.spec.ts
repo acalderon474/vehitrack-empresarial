@@ -133,53 +133,53 @@ describe('Asignaciones', () => {
     );
     obtenerHistorial = vi.fn().mockReturnValue(of(historial));
 
-await TestBed.configureTestingModule({
+    await TestBed.configureTestingModule({
 
-  imports: [Asignaciones],
+      imports: [Asignaciones],
 
-  providers: [
+      providers: [
 
-    provideRouter([]),
+        provideRouter([]),
 
-    {
-      provide: ActivatedRoute,
+        {
+          provide: ActivatedRoute,
 
-      useValue: {
-        queryParamMap: parametros.asObservable()
-      }
-    },
-
-    {
-      provide: SolicitudService,
-
-      useValue: {
-        obtener,
-        listar
-      }
-    },
-
-    {
-      provide: AsignacionService,
-
-      useValue: {
-
-        get usaDatosSimulados() {
-          return usaDatosSimulados;
+          useValue: {
+            queryParamMap: parametros.asObservable()
+          }
         },
 
-        recomendar,
+        {
+          provide: SolicitudService,
 
-        listarConductoresDisponibles:
-          listarConductores,
+          useValue: {
+            obtener,
+            listar
+          }
+        },
 
-        confirmar,
+        {
+          provide: AsignacionService,
 
-        obtenerHistorial
-      }
-    }
-  ]
+          useValue: {
 
-}).compileComponents();
+            get usaDatosSimulados() {
+              return usaDatosSimulados;
+            },
+
+            recomendar,
+
+            listarConductoresDisponibles:
+              listarConductores,
+
+            confirmar,
+
+            obtenerHistorial
+          }
+        }
+      ]
+
+    }).compileComponents();
 
     fixture = TestBed.createComponent(Asignaciones);
     component = fixture.componentInstance;
@@ -250,7 +250,21 @@ await TestBed.configureTestingModule({
 
     it('debe elegir por defecto la recomendada y explicarla', () => {
       expect(component.alternativaElegida()?.vehiculoId).toBe('veh-101');
-      expect(texto()).toContain('V-101 (recomendado): Mayor margen entre las alternativas elegibles.');
+      expect(texto()).toContain(
+        'Se recomienda el vehículo KLA-452'
+      );
+
+      expect(texto()).toContain(
+        '15 puestos, suficientes para los 12 pasajeros solicitados'
+      );
+
+      expect(texto()).toContain(
+        'un ahorro estimado de $73.218 por servicio'
+      );
+
+      expect(texto()).toContain(
+        'un margen adicional estimado de $73.218 por servicio'
+      );
       expect(texto()).toContain('Motivo de la selección (opcional)');
     });
 
@@ -259,7 +273,17 @@ await TestBed.configureTestingModule({
       fixture.detectChanges();
 
       expect(component.alternativaElegida()?.vehiculoId).toBe('veh-103');
-      expect(texto()).toContain('V-103 (alternativa): Margen $73.218 menor que V-101.');
+      expect(texto()).toContain(
+        'Se recomienda el vehículo KLA-452'
+      );
+
+      expect(texto()).toContain(
+        'El coordinador ha seleccionado el vehículo TRX-907'
+      );
+
+      expect(texto()).toContain(
+        'Esta elección reduce el margen estimado en $73.218'
+      );
       expect(texto()).toContain('Motivo de la selección (obligatorio)');
     });
 
@@ -382,415 +406,415 @@ await TestBed.configureTestingModule({
     });
   });
 
-describe('Agrupacion vehiculo-conductor', () => {
+  describe('Agrupacion vehiculo-conductor', () => {
 
-  /**
-   * Genera seis combinaciones correspondientes
-   * a dos vehículos y tres conductores.
-   */
-  function crearCombinaciones(): AlternativaAsignacion[] {
+    /**
+     * Genera seis combinaciones correspondientes
+     * a dos vehículos y tres conductores.
+     */
+    function crearCombinaciones(): AlternativaAsignacion[] {
 
-    const choferes = [
-      { id: 'con-001', nombre: 'Carlos Pérez' },
-      { id: 'con-003', nombre: 'Pepito Pérez' },
-      { id: 'con-006', nombre: 'Ricardo Mejía' }
-    ];
+      const choferes = [
+        { id: 'con-001', nombre: 'Carlos Pérez' },
+        { id: 'con-003', nombre: 'Pepito Pérez' },
+        { id: 'con-006', nombre: 'Ricardo Mejía' }
+      ];
 
-    return [alternativaA, alternativaB].flatMap(
-      vehiculo => choferes.map(conductor => {
+      return [alternativaA, alternativaB].flatMap(
+        vehiculo => choferes.map(conductor => {
 
-        const costoBase =
-          vehiculo.vehiculoId === 'veh-101'
-            ? 289256
-            : 362474;
+          const costoBase =
+            vehiculo.vehiculoId === 'veh-101'
+              ? 289256
+              : 362474;
 
-        const costo = costoBase +
-          (conductor.id === 'con-003' ? 10000 : 0);
+          const costo = costoBase +
+            (conductor.id === 'con-003' ? 10000 : 0);
 
-        const margen = 650000 - costo;
+          const margen = 650000 - costo;
 
-        return {
-          ...vehiculo,
+          return {
+            ...vehiculo,
 
-          conductorId: conductor.id,
-          nombreConductor: conductor.nombre,
+            conductorId: conductor.id,
+            nombreConductor: conductor.nombre,
 
-          costoEstimado: costo,
-          margenProyectado: margen,
-          porcentajeMargen: margen / 650000 * 100,
+            costoEstimado: costo,
+            margenProyectado: margen,
+            porcentajeMargen: margen / 650000 * 100,
 
-          elegible: conductor.id !== 'con-006',
+            elegible: conductor.id !== 'con-006',
 
-          costosDisponibles: true,
+            costosDisponibles: true,
 
-          recomendado:
-            vehiculo.vehiculoId === 'veh-101' &&
-            conductor.id === 'con-001'
-        };
-      })
-    );
-  }
+            recomendado:
+              vehiculo.vehiculoId === 'veh-101' &&
+              conductor.id === 'con-001'
+          };
+        })
+      );
+    }
 
-  function cargarCombinaciones(
-    datos = crearCombinaciones()
-  ): void {
+    function cargarCombinaciones(
+      datos = crearCombinaciones()
+    ): void {
 
-    recomendar.mockReturnValue(of({
-      ...recomendaciones,
-      alternativas: datos
-    }));
+      recomendar.mockReturnValue(of({
+        ...recomendaciones,
+        alternativas: datos
+      }));
 
-    listarConductores.mockReturnValue(of([
-      ...conductores,
+      listarConductores.mockReturnValue(of([
+        ...conductores,
 
-      {
-        id: 'con-003',
-        nombreCompleto: 'Pepito Pérez',
-        categoriaLicencia: 'C2',
-        estado: 'disponible',
-        vencimientoLicencia: '2029-09-15'
-      }
-    ]));
+        {
+          id: 'con-003',
+          nombreCompleto: 'Pepito Pérez',
+          categoriaLicencia: 'C2',
+          estado: 'disponible',
+          vencimientoLicencia: '2029-09-15'
+        }
+      ]));
 
-    abrir('sol-14');
-  }
+      abrir('sol-14');
+    }
 
-  it('PR-ASG-21: debe mostrar dos tarjetas y conservar seis combinaciones', () => {
+    it('PR-ASG-21: debe mostrar dos tarjetas y conservar seis combinaciones', () => {
 
-    cargarCombinaciones();
+      cargarCombinaciones();
 
-    expect(component.alternativasOriginales())
-      .toHaveLength(6);
+      expect(component.alternativasOriginales())
+        .toHaveLength(6);
 
-    expect(component.alternativas())
-      .toHaveLength(2);
+      expect(component.alternativas())
+        .toHaveLength(2);
 
-    expect(
-      raiz().querySelectorAll('app-alternativa-vehiculo')
-    ).toHaveLength(2);
+      expect(
+        raiz().querySelectorAll('app-alternativa-vehiculo')
+      ).toHaveLength(2);
 
-    expect(
-      raiz().querySelectorAll('.tarjeta.confirmada')
-    ).toHaveLength(0);
-  });
-
-  it('PR-ASG-22: debe actualizar los costos al seleccionar otro conductor', () => {
-
-    cargarCombinaciones();
-
-    component.conductorId.setValue('con-003');
-
-    fixture.detectChanges();
-
-    expect(component.alternativas())
-      .toHaveLength(2);
-
-    expect(
-      component.alternativas().every(
-        alternativa =>
-          alternativa.conductorId === 'con-003'
-      )
-    ).toBe(true);
-
-    const evaluacion = component.alternativas().find(
-      alternativa =>
-        alternativa.vehiculoId === 'veh-101'
-    );
-
-    expect(evaluacion?.costoEstimado)
-      .toBe(299256);
-
-    expect(evaluacion?.margenProyectado)
-      .toBe(350744);
-
-    expect(texto()).toContain('$299.256');
-
-    expect(texto()).toContain(
-      'Conductor evaluado: Pepito Pérez'
-    );
-
-    expect(component.recomendada()).toBeNull();
-  });
-
-  it('PR-ASG-23: debe mantener el selector si no existen combinaciones', () => {
-
-    cargarCombinaciones(
-      crearCombinaciones().filter(
-        alternativa =>
-          alternativa.conductorId !== 'con-003'
-      )
-    );
-
-    component.conductorId.setValue('con-003');
-
-    fixture.detectChanges();
-
-    expect(component.alternativas())
-      .toHaveLength(0);
-
-    expect(
-      raiz().querySelector('#conductor')
-    ).not.toBeNull();
-
-    expect(texto()).toContain(
-      'No hay vehículos evaluados para el conductor seleccionado.'
-    );
-
-    component.confirmar();
-
-    expect(confirmar).not.toHaveBeenCalled();
-
-    component.conductorId.setValue('con-001');
-
-    fixture.detectChanges();
-
-    expect(component.alternativas())
-      .toHaveLength(2);
-  });
-
-  it('PR-ASG-24: debe impedir confirmar una evaluacion incompleta', () => {
-
-    cargarCombinaciones(
-      crearCombinaciones().map(alternativa => ({
-        ...alternativa,
-
-        kmVacios: null,
-        kmTotalesEstimados: null,
-        costoEstimado: null,
-        margenProyectado: null,
-        porcentajeMargen: null,
-
-        recomendado: false,
-        costosDisponibles: false,
-        estadoRuta: 'incomplete'
-      }))
-    );
-
-    component.conductorId.setValue('con-001');
-
-    component.elegirVehiculo('veh-101');
-
-    component.motivo.setValue('Prueba de validacion');
-
-    fixture.detectChanges();
-
-    expect(
-      component.evaluacionCompleta(
-        component.alternativaElegida()
-      )
-    ).toBe(false);
-
-    expect(
-      boton('Confirmar asignación')?.disabled
-    ).toBe(true);
-
-    component.confirmar();
-
-    expect(confirmar).not.toHaveBeenCalled();
-  });
-
-  it('PR-ASG-25: debe impedir elegir combinaciones no elegibles', () => {
-
-    cargarCombinaciones();
-
-    component.conductorId.setValue('con-006');
-
-    component.elegirVehiculo('veh-101');
-
-    fixture.detectChanges();
-
-    expect(component.vehiculoElegido())
-      .toBeNull();
-
-    expect(component.alternativaElegida())
-      .toBeNull();
-
-    expect(texto()).toContain(
-      'Combinación no elegible.'
-    );
-
-    component.confirmar();
-
-    expect(confirmar).not.toHaveBeenCalled();
-  });
-
-  it('PR-ASG-26: debe confirmar exclusivamente la combinacion evaluada', () => {
-
-    cargarCombinaciones();
-
-    component.conductorId.setValue('con-003');
-
-    component.elegirVehiculo('veh-101');
-
-    component.motivo.setValue(
-      'Seleccion operativa del coordinador'
-    );
-
-    fixture.detectChanges();
-
-    expect(
-      component.alternativaElegida()?.conductorId
-    ).toBe('con-003');
-
-    component.confirmar();
-
-    component.confirmar();
-
-    fixture.detectChanges();
-
-    expect(confirmar).toHaveBeenCalledTimes(1);
-
-    expect(confirmar).toHaveBeenCalledWith({
-      solicitudId: 'sol-14',
-      vehiculoId: 'veh-101',
-      conductorId: 'con-003',
-      motivoSeleccion:
-        'Seleccion operativa del coordinador'
+      expect(
+        raiz().querySelectorAll('.tarjeta.confirmada')
+      ).toHaveLength(0);
     });
 
-    expect(
-      raiz().querySelectorAll('.tarjeta.confirmada')
-    ).toHaveLength(1);
+    it('PR-ASG-22: debe actualizar los costos al seleccionar otro conductor', () => {
+
+      cargarCombinaciones();
+
+      component.conductorId.setValue('con-003');
+
+      fixture.detectChanges();
+
+      expect(component.alternativas())
+        .toHaveLength(2);
+
+      expect(
+        component.alternativas().every(
+          alternativa =>
+            alternativa.conductorId === 'con-003'
+        )
+      ).toBe(true);
+
+      const evaluacion = component.alternativas().find(
+        alternativa =>
+          alternativa.vehiculoId === 'veh-101'
+      );
+
+      expect(evaluacion?.costoEstimado)
+        .toBe(299256);
+
+      expect(evaluacion?.margenProyectado)
+        .toBe(350744);
+
+      expect(texto()).toContain('$299.256');
+
+      expect(texto()).toContain(
+        'Conductor evaluado: Pepito Pérez'
+      );
+
+      expect(component.recomendada()).toBeNull();
+    });
+
+    it('PR-ASG-23: debe mantener el selector si no existen combinaciones', () => {
+
+      cargarCombinaciones(
+        crearCombinaciones().filter(
+          alternativa =>
+            alternativa.conductorId !== 'con-003'
+        )
+      );
+
+      component.conductorId.setValue('con-003');
+
+      fixture.detectChanges();
+
+      expect(component.alternativas())
+        .toHaveLength(0);
+
+      expect(
+        raiz().querySelector('#conductor')
+      ).not.toBeNull();
+
+      expect(texto()).toContain(
+        'No hay vehículos evaluados para el conductor seleccionado.'
+      );
+
+      component.confirmar();
+
+      expect(confirmar).not.toHaveBeenCalled();
+
+      component.conductorId.setValue('con-001');
+
+      fixture.detectChanges();
+
+      expect(component.alternativas())
+        .toHaveLength(2);
+    });
+
+    it('PR-ASG-24: debe impedir confirmar una evaluacion incompleta', () => {
+
+      cargarCombinaciones(
+        crearCombinaciones().map(alternativa => ({
+          ...alternativa,
+
+          kmVacios: null,
+          kmTotalesEstimados: null,
+          costoEstimado: null,
+          margenProyectado: null,
+          porcentajeMargen: null,
+
+          recomendado: false,
+          costosDisponibles: false,
+          estadoRuta: 'incomplete'
+        }))
+      );
+
+      component.conductorId.setValue('con-001');
+
+      component.elegirVehiculo('veh-101');
+
+      component.motivo.setValue('Prueba de validacion');
+
+      fixture.detectChanges();
+
+      expect(
+        component.evaluacionCompleta(
+          component.alternativaElegida()
+        )
+      ).toBe(false);
+
+      expect(
+        boton('Confirmar asignación')?.disabled
+      ).toBe(true);
+
+      component.confirmar();
+
+      expect(confirmar).not.toHaveBeenCalled();
+    });
+
+    it('PR-ASG-25: debe impedir elegir combinaciones no elegibles', () => {
+
+      cargarCombinaciones();
+
+      component.conductorId.setValue('con-006');
+
+      component.elegirVehiculo('veh-101');
+
+      fixture.detectChanges();
+
+      expect(component.vehiculoElegido())
+        .toBeNull();
+
+      expect(component.alternativaElegida())
+        .toBeNull();
+
+      expect(texto()).toContain(
+        'Combinación no elegible.'
+      );
+
+      component.confirmar();
+
+      expect(confirmar).not.toHaveBeenCalled();
+    });
+
+    it('PR-ASG-26: debe confirmar exclusivamente la combinacion evaluada', () => {
+
+      cargarCombinaciones();
+
+      component.conductorId.setValue('con-003');
+
+      component.elegirVehiculo('veh-101');
+
+      component.motivo.setValue(
+        'Seleccion operativa del coordinador'
+      );
+
+      fixture.detectChanges();
+
+      expect(
+        component.alternativaElegida()?.conductorId
+      ).toBe('con-003');
+
+      component.confirmar();
+
+      component.confirmar();
+
+      fixture.detectChanges();
+
+      expect(confirmar).toHaveBeenCalledTimes(1);
+
+      expect(confirmar).toHaveBeenCalledWith({
+        solicitudId: 'sol-14',
+        vehiculoId: 'veh-101',
+        conductorId: 'con-003',
+        motivoSeleccion:
+          'Seleccion operativa del coordinador'
+      });
+
+      expect(
+        raiz().querySelectorAll('.tarjeta.confirmada')
+      ).toHaveLength(1);
+    });
+
+    it('PR-ASG-27: debe recuperar la combinacion exacta del historial', () => {
+
+      obtener.mockReturnValue(of({
+        ...pendiente,
+        id: 'sol-11',
+        estado: 'finalizada'
+      }));
+
+      obtenerHistorial.mockReturnValue(of({
+        ...historial,
+        conductorId: 'con-003',
+        conductorNombre: 'Pepito Pérez',
+        alternativas: crearCombinaciones()
+      }));
+
+      abrir('sol-11');
+
+      expect(
+        component.alternativaConfirmada()?.vehiculoId
+      ).toBe('veh-101');
+
+      expect(
+        component.alternativaConfirmada()?.conductorId
+      ).toBe('con-003');
+
+      expect(
+        component.alternativaConfirmada()?.costoEstimado
+      ).toBe(299256);
+
+      expect(
+        raiz().querySelectorAll('.tarjeta.confirmada')
+      ).toHaveLength(1);
+    });
   });
 
-  it('PR-ASG-27: debe recuperar la combinacion exacta del historial', () => {
+  describe('Historial con API empresarial', () => {
 
-    obtener.mockReturnValue(of({
-      ...pendiente,
-      id: 'sol-11',
-      estado: 'finalizada'
-    }));
+    beforeEach(() => {
+      usaDatosSimulados = false;
+    });
 
-    obtenerHistorial.mockReturnValue(of({
-      ...historial,
-      conductorId: 'con-003',
-      conductorNombre: 'Pepito Pérez',
-      alternativas: crearCombinaciones()
-    }));
+    it('PR-ASG-31: debe evitar consultar el historial inexistente de una solicitud asignada', () => {
 
-    abrir('sol-11');
+      obtener.mockReturnValue(of({
+        ...pendiente,
+        estado: 'asignada'
+      }));
 
-    expect(
-      component.alternativaConfirmada()?.vehiculoId
-    ).toBe('veh-101');
+      abrir('sol-14');
 
-    expect(
-      component.alternativaConfirmada()?.conductorId
-    ).toBe('con-003');
+      expect(component.modo())
+        .toBe('historial-limitado');
 
-    expect(
-      component.alternativaConfirmada()?.costoEstimado
-    ).toBe(299256);
+      expect(obtenerHistorial)
+        .not.toHaveBeenCalled();
 
-    expect(
-      raiz().querySelectorAll('.tarjeta.confirmada')
-    ).toHaveLength(1);
+      expect(texto()).toContain(
+        'Consulta de asignación registrada'
+      );
+
+      expect(
+        boton('Consultar recorridos')
+      ).toBeDefined();
+
+      expect(
+        boton('Confirmar asignación')
+      ).toBeUndefined();
+    });
+
+    it('PR-ASG-32: debe permitir consultar recorridos de una solicitud finalizada', () => {
+
+      obtener.mockReturnValue(of({
+        ...pendiente,
+        estado: 'finalizada'
+      }));
+
+      const router = TestBed.inject(Router);
+
+      const navegar = vi.spyOn(
+        router,
+        'navigate'
+      ).mockResolvedValue(true);
+
+      abrir('sol-14');
+
+      expect(component.modo())
+        .toBe('historial-limitado');
+
+      expect(obtenerHistorial)
+        .not.toHaveBeenCalled();
+
+      boton('Consultar recorridos')?.click();
+
+      expect(navegar)
+        .toHaveBeenCalledWith(['/recorridos']);
+    });
+
+    it('PR-ASG-33: debe permitir consultar recorridos despues de confirmar mediante la API', () => {
+
+      const router = TestBed.inject(Router);
+
+      const navegar = vi.spyOn(
+        router,
+        'navigate'
+      ).mockResolvedValue(true);
+
+      abrir('sol-14');
+
+      component.conductorId.setValue('con-001');
+
+      component.confirmar();
+
+      fixture.detectChanges();
+
+      expect(confirmar)
+        .toHaveBeenCalledTimes(1);
+
+      expect(texto()).toContain(
+        'Asignación confirmada'
+      );
+
+      expect(
+        boton('Ver historial')
+      ).toBeUndefined();
+
+      expect(
+        boton('Consultar recorridos')
+      ).toBeDefined();
+
+      boton('Consultar recorridos')?.click();
+
+      expect(navegar)
+        .toHaveBeenCalledWith(['/recorridos']);
+
+      expect(obtenerHistorial)
+        .not.toHaveBeenCalled();
+    });
   });
-});
-
-describe('Historial con API empresarial', () => {
-
-  beforeEach(() => {
-    usaDatosSimulados = false;
-  });
-
-  it('PR-ASG-31: debe evitar consultar el historial inexistente de una solicitud asignada', () => {
-
-    obtener.mockReturnValue(of({
-      ...pendiente,
-      estado: 'asignada'
-    }));
-
-    abrir('sol-14');
-
-    expect(component.modo())
-      .toBe('historial-limitado');
-
-    expect(obtenerHistorial)
-      .not.toHaveBeenCalled();
-
-    expect(texto()).toContain(
-      'Consulta de asignación registrada'
-    );
-
-    expect(
-      boton('Consultar recorridos')
-    ).toBeDefined();
-
-    expect(
-      boton('Confirmar asignación')
-    ).toBeUndefined();
-  });
-
-  it('PR-ASG-32: debe permitir consultar recorridos de una solicitud finalizada', () => {
-
-    obtener.mockReturnValue(of({
-      ...pendiente,
-      estado: 'finalizada'
-    }));
-
-    const router = TestBed.inject(Router);
-
-    const navegar = vi.spyOn(
-      router,
-      'navigate'
-    ).mockResolvedValue(true);
-
-    abrir('sol-14');
-
-    expect(component.modo())
-      .toBe('historial-limitado');
-
-    expect(obtenerHistorial)
-      .not.toHaveBeenCalled();
-
-    boton('Consultar recorridos')?.click();
-
-    expect(navegar)
-      .toHaveBeenCalledWith(['/recorridos']);
-  });
-
-  it('PR-ASG-33: debe permitir consultar recorridos despues de confirmar mediante la API', () => {
-
-    const router = TestBed.inject(Router);
-
-    const navegar = vi.spyOn(
-      router,
-      'navigate'
-    ).mockResolvedValue(true);
-
-    abrir('sol-14');
-
-    component.conductorId.setValue('con-001');
-
-    component.confirmar();
-
-    fixture.detectChanges();
-
-    expect(confirmar)
-      .toHaveBeenCalledTimes(1);
-
-    expect(texto()).toContain(
-      'Asignación confirmada'
-    );
-
-    expect(
-      boton('Ver historial')
-    ).toBeUndefined();
-
-    expect(
-      boton('Consultar recorridos')
-    ).toBeDefined();
-
-    boton('Consultar recorridos')?.click();
-
-    expect(navegar)
-      .toHaveBeenCalledWith(['/recorridos']);
-
-    expect(obtenerHistorial)
-      .not.toHaveBeenCalled();
-  });
-});
 
   describe('casos especiales', () => {
     it('debe explicar cuando ningún vehículo alcanza', () => {

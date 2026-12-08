@@ -190,13 +190,30 @@
   <section class="panel" aria-labelledby="titulo-explicacion">
     <h2 id="titulo-explicacion">Recomendaciones alternativas de asignación</h2>
 
-    @if (alternativaElegida(); as elegida) {
+    @if (!historial()) {
+
+    @for (
+    argumento of explicacionRecomendacion();
+    track $index
+    ) {
+
     <p class="explicacion">
-      <strong>{{ nombreVehiculo(elegida) }}</strong>
-      {{ elegida.recomendado ? '(recomendado)' : '(alternativa)' }}:
-      {{ elegida.explicacionCriterios }}
-      El coordinador conserva la decisión final.
+      {{ argumento }}
     </p>
+
+    }
+
+    } @else {
+
+    @if (alternativaConfirmada(); as confirmada) {
+
+    <p class="explicacion">
+      <strong>{{ nombreVehiculo(confirmada) }}</strong>
+      {{ confirmada.explicacionCriterios }}
+    </p>
+
+    }
+
     }
 
     @if (historial(); as h) {

@@ -95,7 +95,21 @@ describe('Asignaciones (integración con datos simulados)', () => {
     expect(tarjetas).toHaveLength(2);
     expect(tarjetas[0]?.textContent).toContain('Recomendado');
     expect(tarjetas[0]?.textContent).toContain('V-101');
-    expect(texto()).toContain('aun incluyendo 15,4 km sin pasajeros');
+    expect(texto()).toContain(
+      'Ambos vehículos presentan la misma distancia estimada de recogida'
+    );
+
+    expect(texto()).toContain(
+      'un ahorro estimado de $73.218 por servicio'
+    );
+
+    expect(texto()).toContain(
+      'un margen adicional estimado de $73.218 por servicio'
+    );
+
+    expect(texto()).toContain(
+      'el coordinador conserva la decisión final'
+    );
   });
 
   it('debe confirmar la asignación y luego mostrar su historial', async () => {

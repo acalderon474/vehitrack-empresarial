@@ -1,10 +1,4 @@
-import {
-  ChangeDetectionStrategy,
-  Component,
-  computed,
-  inject,
-  signal,
-} from '@angular/core';
+import { ChangeDetectionStrategy, Component, computed, inject, signal, } from '@angular/core';
 
 import { ActivatedRoute, Router } from '@angular/router';
 import { takeUntilDestroyed, toSignal } from '@angular/core/rxjs-interop';
@@ -14,13 +8,7 @@ import { Subscription, forkJoin } from 'rxjs';
 import { AsignacionService } from '../../core/services/asignacion.service';
 import { SolicitudService } from '../../core/services/solicitud.service';
 
-import type {
-  AlternativaAsignacion,
-  ConductorDisponible,
-  ConfirmacionAsignacion,
-  HistorialAsignacion,
-  RecomendacionesAsignacion,
-} from '../../core/models/asignacion-flujo';
+import type { AlternativaAsignacion, ConductorDisponible, ConfirmacionAsignacion, HistorialAsignacion, RecomendacionesAsignacion, } from '../../core/models/asignacion-flujo';
 
 import type { SolicitudResumen } from '../../core/models/solicitud-resumen';
 import { formatoCop } from '../../core/utils/formato';
@@ -28,6 +16,8 @@ import { mensajeDeError } from '../solicitudes/mensajes-error';
 
 import { AlternativaVehiculo } from './alternativa-vehiculo/alternativa-vehiculo';
 import { seleccionarAlternativasVisibles, tieneCombinacionesPorConductor } from '../../core/utils/agrupacion-asignaciones';
+
+import { generarExplicacionAsignacion } from '../../core/utils/explicacion-asignaciones';
 
 type Modo = 'sin-solicitud' | 'cargando' | 'asignar' | 'historial' | 'historial-limitado' | 'cancelada' | 'error';
 
@@ -273,6 +263,33 @@ readonly alternativaConfirmada = computed(() => {
       error: (fallo: unknown) => this.fallar(fallo, 'cargar la solicitud'),
     });
   }
+
+/**
+ * Genera una explicación argumentativa
+ * de la recomendación económica.
+ */
+readonly explicacionRecomendacion = computed<string[]>(() => {
+
+    const solicitud = this.solicitud();
+
+    if (solicitud === null || this.historial() !== null) {
+        return [];
+    }
+
+    // Conservar las alternativas generales de referencia,
+    // incluso cuando se selecciona un conductor específico.
+
+    const alternativasReferencia =
+        seleccionarAlternativasVisibles(
+            this.alternativasOriginales()
+        );
+
+    return generarExplicacionAsignacion(
+        alternativasReferencia,
+        solicitud.cantidadPasajeros,
+        this.alternativaElegida()
+    );
+});
 
   private cargarPendientes(): void {
     this.cargando.set(true);
