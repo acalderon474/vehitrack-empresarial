@@ -36,6 +36,29 @@ jobs:
       - name: Instalar dependencias
         run: npm ci
 
+      - name: Configurar geocodificacion de produccion
+        env:
+          GEOAPIFY_API_KEY: ${{ secrets.GEOAPIFY_API_KEY }}
+        run: |
+          node -e '
+            const fs = require("node:fs");
+            const apiKey = process.env.GEOAPIFY_API_KEY?.trim();
+
+            if (!apiKey) {
+              console.error("Falta configurar GEOAPIFY_API_KEY");
+              process.exit(1);
+            }
+
+            fs.mkdirSync("public", { recursive: true });
+
+            fs.writeFileSync(
+              "public/geocodificacion.json",
+              JSON.stringify({ apiKey }, null, 2)
+            );
+
+            console.log("Configuracion de geocodificacion generada correctamente");
+          '
+
       - name: Compilar Angular
         run: npx ng build --configuration production --base-href /vehitrack-empresarial/
 
