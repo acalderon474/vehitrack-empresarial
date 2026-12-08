@@ -7,7 +7,8 @@ import {
     inject,
     input,
     output,
-    signal
+    signal,
+    DestroyRef
 } from '@angular/core';
 
 import {
@@ -41,6 +42,14 @@ import {
     noVacio
 } from './solicitud-formulario.validadores';
 
+import {
+    GeocodificacionService
+} from '../../../core/services/geocodificacion.service';
+
+import type {
+    UbicacionGeocodificada
+} from '../../../core/models/geocodificacion';
+
 interface ValorUbicacion {
     direccion: string;
     lat: number | null;
@@ -71,6 +80,17 @@ const MAX_PASAJEROS = 100;
  * la ruta, la fecha y los pasajeros quedan bloqueados y solo se
  * pueden cambiar el cliente y la tarifa.
  */
+type TipoUbicacion = 'origen' | 'destino';
+
+interface EstadoBusquedaUbicacion {
+
+    buscando: boolean;
+
+    resultados: UbicacionGeocodificada[];
+
+    mensaje: string;
+}
+
 @Component({
     imports: [ReactiveFormsModule],
     selector: 'app-solicitud-formulario',
@@ -82,6 +102,43 @@ export class SolicitudFormulario implements OnInit {
 
     private readonly fb = inject(NonNullableFormBuilder);
     private readonly solicitudes = inject(SolicitudService);
+    private readonly geocodificacion = inject(GeocodificacionService);
+    private readonly destroyRef = inject(DestroyRef);
+
+    readonly busquedas = {
+
+        origen: signal<EstadoBusquedaUbicacion>({
+            buscando: false,
+            resultados: [],
+            mensaje: ''
+        }),
+
+        destino: signal<EstadoBusquedaUbicacion>({
+            buscando: false,
+            resultados: [],
+            mensaje: ''
+        })
+    };
+
+    private readonly temporizadores = new Map<
+        TipoUbicacion,
+        ReturnType<typeof setTimeout>
+    >();
+
+    private readonly consultas = new Map<
+        TipoUbicacion,
+        AbortController
+    >();
+
+    constructor() {
+
+        this.destroyRef.onDestroy(() => {
+
+            this.cancelarBusqueda('origen');
+
+            this.cancelarBusqueda('destino');
+        });
+    }
 
     readonly maxPasajeros = MAX_PASAJEROS;
 
@@ -207,9 +264,184 @@ export class SolicitudFormulario implements OnInit {
         return aInputLocal(new Date());
     }
 
+    cancelarBusqueda(tipo: TipoUbicacion): void {
+
+        const temporizador =
+            this.temporizadores.get(tipo);
+
+        if (temporizador !== undefined) {
+            clearTimeout(temporizador);
+        }
+
+        this.temporizadores.delete(tipo);
+
+        this.consultas.get(tipo)?.abort();
+
+        this.consultas.delete(tipo);
+
+        this.busquedas[tipo].set({
+
+            buscando: false,
+
+            resultados: [],
+
+            mensaje: ''
+        });
+    }
+
+    buscarUbicacion(
+        tipo: TipoUbicacion,
+        direccion: string
+    ): void {
+
+        if (this.rutaBloqueada() || this.enviando()) {
+            return;
+        }
+
+        this.cancelarBusqueda(tipo);
+
+        const grupo =
+            this.formulario.controls[tipo];
+
+        // Evitar conservar coordenadas antiguas
+        // cuando se modifica una dirección.
+        grupo.patchValue({
+
+            lat: null,
+
+            lng: null
+        });
+
+        const texto = direccion.trim();
+
+        if (texto.length < 4) {
+            return;
+        }
+
+        this.busquedas[tipo].set({
+
+            buscando: true,
+
+            resultados: [],
+
+            mensaje: ''
+        });
+
+        const controlador =
+            new AbortController();
+
+        this.consultas.set(tipo, controlador);
+
+        const temporizador = setTimeout(async () => {
+
+            this.temporizadores.delete(tipo);
+
+            try {
+
+                const resultados =
+                    await this.geocodificacion.buscar(
+                        texto,
+                        controlador.signal
+                    );
+
+                if (
+                    controlador.signal.aborted ||
+                    grupo.controls.direccion.value.trim() !== texto
+                ) {
+                    return;
+                }
+
+                this.busquedas[tipo].set({
+
+                    buscando: false,
+
+                    resultados,
+
+                    mensaje: resultados.length === 0
+
+                        ? 'No encontramos coincidencias. ' +
+                        'Incluye la ciudad o ingresa ' +
+                        'las coordenadas manualmente.'
+
+                        : ''
+                });
+
+            } catch {
+
+                if (controlador.signal.aborted) {
+                    return;
+                }
+
+                this.busquedas[tipo].set({
+
+                    buscando: false,
+
+                    resultados: [],
+
+                    mensaje:
+                        'No fue posible consultar la ubicación. ' +
+                        'Intenta nuevamente o ingresa las ' +
+                        'coordenadas manualmente.'
+                });
+
+            } finally {
+
+                if (
+                    this.consultas.get(tipo) === controlador
+                ) {
+                    this.consultas.delete(tipo);
+                }
+            }
+
+        }, 600);
+
+        this.temporizadores.set(tipo, temporizador);
+    }
+
+    seleccionarUbicacion(
+        tipo: TipoUbicacion,
+        ubicacion: UbicacionGeocodificada
+    ): void {
+
+        if (this.rutaBloqueada() || this.enviando()) {
+            return;
+        }
+
+        this.cancelarBusqueda(tipo);
+
+        const grupo =
+            this.formulario.controls[tipo];
+
+        grupo.patchValue({
+
+            direccion: ubicacion.direccion,
+
+            lat: ubicacion.lat,
+
+            lng: ubicacion.lng
+        });
+
+        grupo.markAsDirty();
+
+        grupo.updateValueAndValidity();
+
+        this.busquedas[tipo].set({
+
+            buscando: false,
+
+            resultados: [],
+
+            mensaje: 'Ubicación seleccionada correctamente.'
+        });
+    }
+
     enviar(): void {
 
-        if (this.enviando()) {
+        if (
+            this.enviando() ||
+            this.busquedas.origen().buscando ||
+            this.busquedas.destino().buscando
+        ) {
             return;
         }
 
@@ -288,11 +520,15 @@ export class SolicitudFormulario implements OnInit {
 
     /** Cierra el formulario (o el resultado) y vuelve al listado. */
     cerrar(): void {
+        this.cancelarBusqueda('origen');
+        this.cancelarBusqueda('destino');
         this.cerrado.emit();
     }
 
     /** Vuelve al formulario vacío para registrar otra solicitud. */
     registrarOtra(): void {
+        this.cancelarBusqueda('origen');
+        this.cancelarBusqueda('destino');
         this.resultado.set(null);
         this.error.set(null);
         this.formulario.reset();
