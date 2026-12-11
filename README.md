@@ -4,13 +4,15 @@
 
 ## 1. Descripción del proyecto
 
-Vehitrack Empresarial es una propuesta tecnológica orientada a mejorar la gestión de vehículos, conductores, solicitudes y asignaciones de servicios de transporte.
+**Vehitrack Empresarial** es una aplicación web desarrollada y entregada como producto final del proyecto académico de Emprendimiento de Base Tecnológica. La versión final del Producto Mínimo Viable (MVP) completó el alcance definido para la entrega e integra siete módulos: Dashboard, Vehículos, Conductores, Solicitudes, Asignaciones, Recorridos y Reportes.
 
-Su principal objetivo es apoyar la toma de decisiones mediante la comparación de costos operativos, kilómetros recorridos sin pasajeros y márgenes de rentabilidad estimados y reales.
+La aplicación está dirigida a pequeñas empresas de transporte especial turístico y hotelero. Ayuda a decidir qué vehículo asignar a cada servicio al comparar la capacidad, los kilómetros sin pasajeros y el margen estimado. Así, el equipo puede entender por qué un vehículo más lejano puede resultar más rentable que el más cercano.
 
-El proyecto utiliza **Angular 22** para el frontend y contempla su integración con una **API desarrollada en Go**, respaldada por PostgreSQL/PostGIS.
+La versión final integra un frontend en Angular con una API en Go respaldada por PostgreSQL/PostGIS. El frontend está publicado en GitHub Pages y cuenta con pruebas automatizadas en GitHub Actions.
 
-La arquitectura inicial de Angular ya se encuentra preparada y dispone de pruebas automatizadas. Las funcionalidades empresariales y su integración real con el backend se desarrollarán progresivamente.
+Todos los integrantes del equipo trabajamos juntos para mejorar, integrar y probar los módulos de Vehitrack Empresarial. Con ese esfuerzo completamos el alcance del proyecto y entregamos una aplicación funcional y útil para la gestión de solicitudes, la asignación de vehículos y el seguimiento de la rentabilidad de los servicios.
+
+[Aplicación publicada](https://acalderon474.github.io/vehitrack-empresarial/) · [Pruebas automatizadas](https://github.com/acalderon474/vehitrack-empresarial/actions/runs/47989219151) · [Despliegue](https://github.com/acalderon474/vehitrack-empresarial/actions/runs/47989345004)
 
 ## 2. Tecnologías utilizadas
 
