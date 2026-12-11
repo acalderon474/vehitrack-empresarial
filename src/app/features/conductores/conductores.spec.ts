@@ -30,6 +30,8 @@ describe('Conductores', () => {
   };
 
   beforeEach(async () => {
+    // El componente y los datos de prueba deben evaluar la vigencia en la misma fecha.
+    vi.setSystemTime(new Date(2026, 10, 20, 12));
     Object.keys(sessionStorage)
   .filter(clave =>
     clave.startsWith(
@@ -48,8 +50,6 @@ describe('Conductores', () => {
 
     fixture = TestBed.createComponent(Conductores);
     component = fixture.componentInstance;
-    // Fecha fija para que las alertas no dependan del día en que se ejecutan.
-    component.hoy = new Date(2026, 10, 20);
     pantalla = fixture.nativeElement;
     fixture.detectChanges();
     await fixture.whenStable();
@@ -57,6 +57,7 @@ describe('Conductores', () => {
   });
 
   afterEach(() => {
+    vi.useRealTimers();
     environment.apiBaseUrl = urlOriginal;
   vi.restoreAllMocks();
 
